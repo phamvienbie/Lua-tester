@@ -731,14 +731,14 @@ local function makeRow(self, o, rightW, stacked, clickable, plain)
 	desc.Visible = D(o) ~= nil and D(o) ~= ""
 	title.Visible = T(o) ~= ""
 	head.Visible = title.Visible or desc.Visible
-	return {Row = row, Head = head, Title = title, Desc = desc, Stroke = rs, Plain = plain}
+	return {Row = row, Head = head, Text = tb, Title = title, Desc = desc, Stroke = rs, Plain = plain}
 end
 
 -- API chung: SetTitle / SetDesc / Lock / Unlock / SetVisible / Destroy + đăng ký Flag
 local function finish(self, o, r, api, onDestroy)
 	api.Locked = false
-	function api:SetTitle(t) r.Title.Text = tostring(t); r.Title.Visible = tostring(t) ~= ""; r.Head.Visible = r.Title.Visible or r.Desc.Visible end
-	function api:SetDesc(t) t = tostring(t or ""); r.Desc.Text = t; r.Desc.Visible = t ~= ""; r.Head.Visible = r.Title.Visible or r.Desc.Visible end
+	function api:SetTitle(t) r.Title.Text = tostring(t); r.Title.Visible = tostring(t) ~= ""; if r.Head then r.Head.Visible = r.Title.Visible or (r.Desc and r.Desc.Visible or false) end end
+	function api:SetDesc(t) if not r.Desc then return end; t = tostring(t or ""); r.Desc.Text = t; r.Desc.Visible = t ~= ""; if r.Head then r.Head.Visible = r.Title.Visible or r.Desc.Visible end end
 	function api:SetVisible(v) r.Row.Visible = v and true or false end
 	function api:Lock()
 		self.Locked = true
@@ -1209,9 +1209,10 @@ function Elements:Paragraph(o)
 	o = o or {}
 	local r = makeRow(self, o, nil, false, false)
 	local thumb = o.Image or o.Icon
-	if thumb and thumb ~= "" then
-		r.Text.Position = UDim2.fromOffset(38, 0)
-		r.Text.Size = UDim2.new(1, -40, 0, 0)
+	if thumb and thumb ~= "" and r.Head then
+		local head = r.Head
+		head.Position = UDim2.fromOffset(38, 0)
+		head.Size = UDim2.new(1, -40, 0, 0)
 		local box = new("Frame", {
 			AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 0, .5, 0),
 			Size = UDim2.fromOffset(28, 28), BackgroundColor3 = C.Field, BorderSizePixel = 0, ClipsDescendants = true, Parent = r.Row,
