@@ -866,8 +866,8 @@ function Elements:Button(o)
 	local api = {}
 	function api:Click() fire(o.Callback) end
 	row.MouseButton1Click:Connect(function() if not api.Locked then clickFlash(row, r.Stroke); fire(o.Callback) end end)
-	row.MouseEnter:Connect(function() ic.SetColor(C.White) end)
-	row.MouseLeave:Connect(function() ic.SetColor(C.Sub); tw(sc, {Scale = 1}, .14) end)
+	row.MouseEnter:Connect(function() ic.SetColor(C.White); tw(ic.Root, {Position = UDim2.new(1, 7, .5, 0)}, .16) end)
+	row.MouseLeave:Connect(function() ic.SetColor(C.Sub); tw(ic.Root, {Position = UDim2.new(1, 5, .5, 0)}, .16); tw(sc, {Scale = 1}, .14) end)
 	row.MouseButton1Down:Connect(function() tw(sc, {Scale = .97}, .06) end)
 	row.MouseButton1Up:Connect(function() tw(sc, {Scale = 1}, .16, Enum.EasingStyle.Back) end)
 	hoverRow(r)
@@ -1162,24 +1162,29 @@ function Elements:Keybind(o)
 	}, {corner(6), padding(0, 9, 0, 9)})
 	new("UISizeConstraint", {MinSize = Vector2.new(36, 22), Parent = chip})
 	local cs = stroke(C.Stroke, 1); cs.Parent = chip
+	local chipSc = new("UIScale", {Scale = 1, Parent = chip})
 
 	local api = {}
-	local function show()
+	local function show(pop)
 		chip.Text = listening and "..." or (key and keyName(key) or "None")
 		tw(chip, {TextColor3 = listening and C.White or C.Sub}, .15)
 		tw(cs, {Color = listening and C.Checked or C.Stroke}, .15)
+		if pop then
+			chipSc.Scale = .88
+			tw(chipSc, {Scale = 1}, .22, Enum.EasingStyle.Back)
+		end
 	end
 	function api:Set(v, silent)
 		key = keyOf(v) or key
 		listening = false
-		show()
+		show(true)
 		if not silent and o.OnChange then fire(o.OnChange, key and key.Name) end
 	end
 	function api:Get() return key and key.Name or nil end
 	row.MouseButton1Click:Connect(function()
 		if api.Locked then return end
 		listening = not listening
-		show()
+		show(true)
 	end)
 	local conn = UIS.InputBegan:Connect(function(i, gp)
 		if listening then
@@ -1187,7 +1192,7 @@ function Elements:Keybind(o)
 				if i.KeyCode ~= Enum.KeyCode.Escape then key = i.KeyCode
 				end
 				listening = false
-				show()
+				show(true)
 				if o.OnChange and key then fire(o.OnChange, key.Name) end
 			end
 		elseif not gp and key and i.KeyCode == key and not api.Locked then
@@ -1199,13 +1204,174 @@ function Elements:Keybind(o)
 	return finish(self, o, r, api, function() conn:Disconnect() end)
 end
 
---------------------------------------------------------------------- PARAGRAPH / DIVIDER
+--------------------------------------------------------------------- PARAGRAPH / LINK (Discord, Web, Social) / DIVIDER
 function Elements:Paragraph(o)
 	o = o or {}
 	local r = makeRow(self, o, nil, false, false)
+	local thumb = o.Image or o.Icon
+	if thumb and thumb ~= "" then
+		r.Text.Position = UDim2.fromOffset(38, 0)
+		r.Text.Size = UDim2.new(1, -40, 0, 0)
+		local box = new("Frame", {
+			AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 0, .5, 0),
+			Size = UDim2.fromOffset(28, 28), BackgroundColor3 = C.Field, BorderSizePixel = 0, ClipsDescendants = true, Parent = r.Row,
+		}, {corner(7)})
+		local bst = stroke(C.Stroke2, 1); bst.Parent = box
+		shine(bst, 45, 0.78)
+		local bsc = new("UIScale", {Scale = 1, Parent = box})
+		local ic = AnyIcon(thumb, box, 22, C.White)
+		ic.Root.AnchorPoint = Vector2.new(.5, .5); ic.Root.Position = UDim2.fromScale(.5, .5)
+		r.Row.MouseEnter:Connect(function() tw(bsc, {Scale = 1.07}, .18, Enum.EasingStyle.Back) end)
+		r.Row.MouseLeave:Connect(function() tw(bsc, {Scale = 1}, .18) end)
+	end
+	hoverRow(r)
 	local api = {}
 	return finish(self, o, r, api)
 end
+
+-- Tab:Link({Title = "Ryzen Hub Discord", Desc = "discord.gg/ryzenhub", Url = "https://discord.gg/ryzenhub", Image = "rbxassetid://...", Badge = "DISCORD", Online = true})
+function Elements:Link(o)
+	o = o or {}
+	local url = tostring(o.Url or o.Link or o.Href or "")
+	local isDisc = url:lower():find("discord") ~= nil
+	local badgeTxt = o.Badge
+	if badgeTxt == nil then badgeTxt = isDisc and "DISCORD" or "LINK" end
+	local accent = o.Color or (isDisc and RGB(88, 101, 242) or C.White)
+
+	self._order = self._order + 1
+	if self._top and self._holder == self._top then self._top.Visible = true end
+	local row = new("TextButton", {
+		Size = UDim2.new(1, 0, 0, 56), AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = C.Item, BorderSizePixel = 0, AutoButtonColor = false, Text = "",
+		LayoutOrder = self._order, Parent = self._holder,
+	}, {corner(8), padding(9, 10, 9, 10)})
+	local rSt = stroke(C.Stroke, 1); rSt.Parent = row
+	local rowSc = new("UIScale", {Scale = 1, Parent = row})
+
+	-- Avatar / Image bên trái kèm hiệu ứng viền sáng + zoom nhẹ khi hover
+	local avWrap = new("Frame", {
+		AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 0, .5, 0),
+		Size = UDim2.fromOffset(38, 38), BackgroundColor3 = C.Field, BorderSizePixel = 0, Parent = row,
+	}, {corner(8)})
+	local avSt = stroke(accent, 1.2); avSt.Parent = avWrap
+	shine(avSt, 42, 0.7)
+	local avSc = new("UIScale", {Scale = 1, Parent = avWrap})
+
+	local avClip = new("Frame", {
+		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true, Parent = avWrap,
+	}, {corner(8)})
+	local imgSpec = o.Image or o.Avatar or o.Icon or "link"
+	local isRawImg = type(imgSpec) == "number" or (type(imgSpec) == "string" and (imgSpec:match("^%d+$") or imgSpec:match("^rbxasset") or imgSpec:match("^https?://")))
+	local avIc = AnyIcon(imgSpec, avClip, isRawImg and 38 or 20, isRawImg and C.White or C.Text)
+	avIc.Root.AnchorPoint = Vector2.new(.5, .5); avIc.Root.Position = UDim2.fromScale(.5, .5)
+	if isRawImg then
+		avIc.Root.ScaleType = Enum.ScaleType.Crop
+		corner(8).Parent = avIc.Root
+	end
+
+	if o.Online ~= false and (o.Online or isDisc) then
+		local dot = new("Frame", {
+			AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 2, 1, 2),
+			Size = UDim2.fromOffset(10, 10), BackgroundColor3 = RGB(67, 181, 129), BorderSizePixel = 0, ZIndex = 4, Parent = avWrap,
+		}, {pill()})
+		stroke(C.Item, 2).Parent = dot
+	end
+
+	-- Nút Copy bên phải
+	local copyBtn = new("Frame", {
+		AnchorPoint = Vector2.new(1, .5), Position = UDim2.new(1, 0, .5, 0),
+		Size = UDim2.fromOffset(0, 26), AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundColor3 = C.Field, BorderSizePixel = 0, Parent = row,
+	}, {corner(7), padding(0, 9, 0, 9), new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 5),
+		VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
+	})})
+	local cbSt = stroke(C.Stroke2, 1); cbSt.Parent = copyBtn
+	local cbSc = new("UIScale", {Scale = 1, Parent = copyBtn})
+	local cbIc = Icon("copy", copyBtn, 12, C.Text); cbIc.Root.LayoutOrder = 1
+	local cbLbl = label("Copy", 10, C.Text, F.Semi)
+	cbLbl.AutomaticSize = Enum.AutomaticSize.X; cbLbl.Size = UDim2.new(0, 0, 1, 0); cbLbl.LayoutOrder = 2; cbLbl.Parent = copyBtn
+
+	-- Thông tin ở giữa
+	local mid = new("Frame", {
+		AnchorPoint = Vector2.new(0, .5), Position = UDim2.new(0, 48, .5, 0),
+		Size = UDim2.new(1, -124, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1, Parent = row,
+	}, {list(3)})
+	local headRow = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 15), BackgroundTransparency = 1, LayoutOrder = 1, Parent = mid,
+	}, {new("UIListLayout", {
+		FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6),
+		VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
+	})})
+	local tl = label(T(o), 11.5, C.Text, F.Semi)
+	tl.AutomaticSize = Enum.AutomaticSize.X; tl.Size = UDim2.new(0, 0, 1, 0); tl.LayoutOrder = 1; tl.Parent = headRow
+	if badgeTxt and badgeTxt ~= "" then
+		local bg = new("Frame", {
+			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 0, 14),
+			BackgroundColor3 = accent, BackgroundTransparency = .82, BorderSizePixel = 0, LayoutOrder = 2, Parent = headRow,
+		}, {corner(4), padding(0, 5, 0, 5)})
+		stroke(accent, 1).Parent = bg
+		local bl = label(tostring(badgeTxt), 8, C.White, F.Bold)
+		bl.AutomaticSize = Enum.AutomaticSize.X; bl.Size = UDim2.new(0, 0, 1, 0); bl.Parent = bg
+	end
+	local descTxt = o.Desc or o.Description or url
+	if descTxt and descTxt ~= "" then
+		local dl = wrapLabel(tostring(descTxt), 9.5, C.Sub)
+		dl.LayoutOrder = 2; dl.Parent = mid
+	end
+
+	local copyTok = 0
+	local api = {}
+	local function doCopy()
+		if api.Locked then return end
+		clickFlash(row, rSt)
+		local clip = setclipboard or toclipboard or (Clipboard and Clipboard.set)
+		if clip and url ~= "" then pcall(clip, url) end
+		copyTok = copyTok + 1
+		local tok = copyTok
+		cbLbl.Text = "Copied!"
+		tw(copyBtn, {BackgroundColor3 = C.White}, .15)
+		tw(cbSt, {Color = C.White}, .15)
+		tw(cbLbl, {TextColor3 = C.Black}, .15)
+		cbIc.Destroy()
+		cbIc = Icon("check", copyBtn, 12, C.Black); cbIc.Root.LayoutOrder = 1
+		cbSc.Scale = .85; tw(cbSc, {Scale = 1}, .22, Enum.EasingStyle.Back)
+		if not o.Silent then
+			UI:Notify({Title = "Copied!", Content = url ~= "" and url or T(o), Icon = "check-circle", Kind = "success", Duration = 2})
+		end
+		fire(o.Callback, url)
+		task.delay(1.4, function()
+			if copyTok ~= tok or not copyBtn.Parent then return end
+			cbLbl.Text = "Copy"
+			tw(copyBtn, {BackgroundColor3 = C.Field}, .2)
+			tw(cbSt, {Color = C.Stroke2}, .2)
+			tw(cbLbl, {TextColor3 = C.Text}, .2)
+			cbIc.Destroy()
+			cbIc = Icon("copy", copyBtn, 12, C.Text); cbIc.Root.LayoutOrder = 1
+		end)
+	end
+
+	row.MouseButton1Click:Connect(doCopy)
+	row.MouseEnter:Connect(function()
+		tw(row, {BackgroundColor3 = C.ItemHov}, .15)
+		tw(rSt, {Color = C.Stroke2}, .15)
+		tw(avSc, {Scale = 1.08}, .22, Enum.EasingStyle.Back)
+	end)
+	row.MouseLeave:Connect(function()
+		tw(row, {BackgroundColor3 = C.Item}, .15)
+		tw(rSt, {Color = C.Stroke}, .15)
+		tw(avSc, {Scale = 1}, .18)
+		tw(rowSc, {Scale = 1}, .14)
+	end)
+	row.MouseButton1Down:Connect(function() tw(rowSc, {Scale = .98}, .06) end)
+	row.MouseButton1Up:Connect(function() tw(rowSc, {Scale = 1}, .16, Enum.EasingStyle.Back) end)
+
+	function api:SetUrl(u) url = tostring(u or "") end
+	function api:Copy() doCopy() end
+	return finish(self, o, {Row = row, Title = tl, Stroke = rSt}, api)
+end
+Elements.Discord = Elements.Link
 
 function Elements:Divider()
 	self._order = self._order + 1
@@ -1248,6 +1414,8 @@ function Elements:Section(o)
 	}, card and {corner(9), padding(10), list(8)} or {list(6)})
 	if card then
 		local bs = stroke(C.Stroke, 1); bs.Parent = box
+		box.MouseEnter:Connect(function() tw(bs, {Color = C.Stroke2}, .18) end)
+		box.MouseLeave:Connect(function() tw(bs, {Color = C.Stroke}, .18) end)
 	end
 
 	local collapsible = o.Collapsible == true
@@ -1386,6 +1554,10 @@ function UI:CreateWindow(cfg)
 		BorderSizePixel = 0, ZIndex = 4, Parent = bar,
 	}, {corner(7)})
 	local lgs = stroke(C.Stroke2, 1); lgs.Parent = logo
+	shine(lgs, 42, 0.72)
+	local logoSc = new("UIScale", {Scale = 1, Parent = logo})
+	logo.MouseEnter:Connect(function() tw(logoSc, {Scale = 1.07}, .18, Enum.EasingStyle.Back) end)
+	logo.MouseLeave:Connect(function() tw(logoSc, {Scale = 1}, .18) end)
 	self._logo = logo
 
 	local tl = new("Frame", {
@@ -1409,6 +1581,7 @@ function UI:CreateWindow(cfg)
 		BackgroundColor3 = C.Item, BorderSizePixel = 0, Visible = false, LayoutOrder = 2, ZIndex = 4, Parent = titleRow,
 	}, {corner(4), padding(0, 6, 0, 6)})
 	local tagStroke = stroke(C.Stroke2, 1); tagStroke.Parent = tagFrame
+	shine(tagStroke, 36, 0.78)
 	local tagLabel = label("", 8.5, C.Text, F.Bold)
 	tagLabel.AutomaticSize = Enum.AutomaticSize.X; tagLabel.Size = UDim2.new(0, 0, 1, 0)
 	tagLabel.TextTruncate = Enum.TextTruncate.None; tagLabel.ZIndex = 5; tagLabel.Parent = tagFrame
@@ -1636,6 +1809,25 @@ function UI:CreateWindow(cfg)
 	elseif tagCfg and tagCfg ~= "" then
 		self:SetTag(tostring(tagCfg), cfg.TagColor, cfg.TagTextColor)
 	end
+	local autoLinks = {}
+	if cfg.Discord then
+		if type(cfg.Discord) == "string" then
+			table.insert(autoLinks, {Title = brand .. " Discord", Url = cfg.Discord, Badge = "DISCORD", Online = true})
+		elseif type(cfg.Discord) == "table" then
+			local d = table.clone(cfg.Discord)
+			d.Title = d.Title or (brand .. " Discord")
+			d.Badge = d.Badge or "DISCORD"
+			if d.Online == nil then d.Online = true end
+			table.insert(autoLinks, d)
+		end
+	end
+	if type(cfg.Links) == "table" then
+		for _, lk in ipairs(cfg.Links) do
+			if type(lk) == "string" then table.insert(autoLinks, {Title = "Link", Url = lk})
+			elseif type(lk) == "table" then table.insert(autoLinks, lk) end
+		end
+	end
+	self._autoLinks = #autoLinks > 0 and autoLinks or nil
 	self:_relayout()
 	self._onClose = cfg.OnClose
 
@@ -1996,6 +2188,10 @@ function Window:_newTab(parent, cfg)
 
 	btn.MouseButton1Click:Connect(function() self:Select(tab) end)
 	table.insert(self.Tabs, tab)
+	if #self.Tabs == 1 and self._autoLinks then
+		for _, lk in ipairs(self._autoLinks) do tab:Link(lk) end
+		self._autoLinks = nil
+	end
 	if not self.Current then self:Select(tab) end
 	return tab
 end
