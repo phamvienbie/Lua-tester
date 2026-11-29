@@ -35,7 +35,7 @@ local Settings = {
     AutoCombo = true,
     BringMob = true,
     HoverFarm = true,           -- Hover above mob head
-    HoverHeight = 14,           -- Height above mob head (studs)
+    HoverHeight = 20,           -- Height above mob head (studs)
     LockLookAtMob = true,       -- Lock character face toward mob
 
     -- Weapon & Stats
@@ -122,7 +122,7 @@ local Settings = {
     DungeonDifficulty = "Normal",
     DungeonPlayMode = "Hover Above (Tween)", -- "Hover Above (Tween)" | "Behind Target" | "Safe Evasion"
     DungeonTweenSpeed = 280,
-    DungeonHoverHeight = 14,
+    DungeonHoverHeight = 20,
     DungeonSafeHoverHeight = 65,
     DungeonLowHPThreshold = 0.25,
     DungeonRecoveryHPThreshold = 0.55,
@@ -706,6 +706,13 @@ local function InteractWithNPC(npcName)
                 end
             end
         end
+        -- Press Return key to confirm quest dialog (matches original v77 function)
+        task.wait(0.1)
+        pcall(function()
+            VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Return, false, game)
+            task.wait(0.05)
+            VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Return, false, game)
+        end)
     end
     task.wait(0.25)
 end
@@ -836,7 +843,7 @@ end
 
 local function GetLivingMobs()
     local now = tick()
-    if now - _cachedMobsTime < 0.25 and #_cachedMobs > 0 then
+    if now - _cachedMobsTime < 0.5 and #_cachedMobs > 0 then
         local stillAlive = {}
         for _, entry in ipairs(_cachedMobs) do
             if entry.mob and entry.mob.Parent and entry.hum and entry.hum.Health > 0 and entry.root and entry.root.Parent then
@@ -1335,6 +1342,46 @@ end
 
 local SkillHoldOrder = {"Z", "X", "C", "V", "B", "E"}
 
+-- Check if skill key is on cooldown (matches original CheckOnCooldown logic)
+local function CheckSkillOnCooldown(key)
+    local ok, result = pcall(function()
+        local skillCD = Player:FindFirstChild("PlayerGui") and Player.PlayerGui:FindFirstChild("SkillCooldown")
+        if not skillCD then return false end
+
+        local keyUpper = string.upper(key or "Z")
+        local char = Player.Character
+        if not char then return false end
+
+        -- Determine which frame to check based on equipped tool type
+        local frameName = "DFFrame"
+        local tool = char:FindFirstChildOfClass("Tool")
+        if tool then
+            local tip = tool:FindFirstChild("ToolTip")
+            local tipVal = tip and tip.Value or ""
+            if tipVal == "Sword" then
+                frameName = "SWFrame"
+            elseif tipVal == "Combat" then
+                frameName = "FSFrame"
+            elseif tipVal == "Fruit Power" then
+                frameName = "DFFrame"
+            end
+        end
+
+        local frame = skillCD:FindFirstChild(frameName)
+        if not frame or not frame:FindFirstChild(keyUpper) then return false end
+
+        local skillFrame = frame[keyUpper]
+        local locked = skillFrame:FindFirstChild("Locked")
+        local innerFrame = skillFrame:FindFirstChild("Frame")
+        local barFrame = innerFrame and innerFrame:FindFirstChild("Frame")
+
+        if locked and locked.Visible then return true end
+        if barFrame and barFrame.AbsoluteSize.X > 0 then return true end
+        return false
+    end)
+    return ok and result or false
+end
+
 local function UseCombo()
     if not Settings.AutoCombo then return end
     if UIS:GetFocusedTextBox() then return end
@@ -1350,14 +1397,16 @@ local function UseCombo()
                 if not _running or not Settings.AutoCombo or UIS:GetFocusedTextBox() then break end
                 local cfg = Settings.SkillHold[key]
                 if cfg and cfg.Enabled then
-                    local keyCode = Enum.KeyCode[key]
-                    local holdTime = math.max(0.05, cfg.Hold or 0)
-                    pcall(function()
-                        VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
-                        task.wait(holdTime)
-                        VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
-                    end)
-                    task.wait(Settings.SkillDelay)
+                    if not CheckSkillOnCooldown(key) then
+                        local keyCode = Enum.KeyCode[key]
+                        local holdTime = math.max(0.05, cfg.Hold or 0)
+                        pcall(function()
+                            VirtualInputManager:SendKeyEvent(true, keyCode, false, game)
+                            task.wait(holdTime)
+                            VirtualInputManager:SendKeyEvent(false, keyCode, false, game)
+                        end)
+                        task.wait(Settings.SkillDelay)
+                    end
                 end
             end
         end)
@@ -1414,9 +1463,9 @@ local function EnableHoverLock(hoverPos, lookAtPos, targetRoot)
     if not _hakiState.getHoverOffset then
         _hakiState.getHoverOffset = function()
             local posMode = Settings.FarmPosition or "Above"
-            local dist = Settings.HoverHeight or 14
+            local dist = math.max(Settings.HoverHeight or 20, 10)
             if posMode == "Beside" then
-                return Vector3.new(0, 2, math.clamp(dist, 6, 25))
+                return Vector3.new(0, 2, math.clamp(dist, 10, 30))
             elseif posMode == "Lower" then
                 return Vector3.new(0, -math.clamp(dist, 6, 18), 0)
             end
@@ -1450,7 +1499,7 @@ local function EnableHoverLock(hoverPos, lookAtPos, targetRoot)
                     _hakiState.hoverPos = pos
                     _hakiState.hoverLook = look
                     if typeof(getgenv) == "function" then
-                        pcall(function() getgenv().PosMonSkill = tRoot.CFrame end)
+                        pcall(function() getgenv().PosMonSkill = tRoot end)
                     end
                 end
             end
@@ -1986,7 +2035,7 @@ local function AttackMob(mob)
 
     local mobPos = rootPart.Position
     if typeof(getgenv) == "function" then
-        pcall(function() getgenv().PosMonSkill = rootPart.CFrame end)
+        pcall(function() getgenv().PosMonSkill = rootPart end)
     end
 
     -- Position relative to mob (Above / Beside / Lower) + Lock character face toward mob
@@ -2008,12 +2057,12 @@ local function AttackMob(mob)
         end
     end
 
-    -- When ReAttack is on, it handles M1 separately; only equip & combo when off
+    -- When ReAttack is on, it handles M1 separately; always run skill combo if AutoCombo is enabled
     if not Settings.ReAttack then
         EquipSelectedWeapon()
         AutoAttack_Normal()
-        UseCombo()
     end
+    UseCombo()
 
     return true
 end
@@ -2140,11 +2189,31 @@ end)
 -- =====================================================
 local function FindDroppedFruits()
     local fruits = {}
-    for _, obj in ipairs(Workspace:GetDescendants()) do
-        if (obj:IsA("Tool") or obj:IsA("Model")) and obj.Name:lower():find("fruit") then
-            local handle = obj:FindFirstChild("Handle") or (obj:IsA("Model") and obj.PrimaryPart) or obj:FindFirstChildOfClass("BasePart")
-            if handle and not obj:IsDescendantOf(Character) then
-                table.insert(fruits, {obj = obj, part = handle})
+    -- Scan only likely fruit containers instead of full Workspace:GetDescendants()
+    local scanFolders = {
+        Workspace:FindFirstChild("Fruits"), Workspace:FindFirstChild("DroppedItems"),
+        Workspace:FindFirstChild("Items"), Workspace:FindFirstChild("Drops"),
+    }
+    local function scanContainer(container)
+        if not container then return end
+        for _, obj in ipairs(container:GetChildren()) do
+            if (obj:IsA("Tool") or obj:IsA("Model")) and obj.Name:lower():find("fruit") then
+                local handle = obj:FindFirstChild("Handle") or (obj:IsA("Model") and obj.PrimaryPart) or obj:FindFirstChildOfClass("BasePart")
+                if handle and not obj:IsDescendantOf(Character) then
+                    table.insert(fruits, {obj = obj, part = handle})
+                end
+            end
+        end
+    end
+    for _, folder in ipairs(scanFolders) do scanContainer(folder) end
+    -- Fallback: scan top-level workspace children only if no results
+    if #fruits == 0 then
+        for _, obj in ipairs(Workspace:GetChildren()) do
+            if (obj:IsA("Tool") or obj:IsA("Model")) and obj.Name:lower():find("fruit") then
+                local handle = obj:FindFirstChild("Handle") or (obj:IsA("Model") and obj.PrimaryPart) or obj:FindFirstChildOfClass("BasePart")
+                if handle and not obj:IsDescendantOf(Character) then
+                    table.insert(fruits, {obj = obj, part = handle})
+                end
             end
         end
     end
@@ -2184,20 +2253,48 @@ task.spawn(function()
         end
         if Settings.AutoChest then
             pcall(function()
-                for _, obj in ipairs(Workspace:GetDescendants()) do
-                    if not Settings.AutoChest or not _running then break end
-                    if obj.Name:lower():find("chest") and (obj:IsA("BasePart") or obj:IsA("Model")) then
-                        local part = obj:IsA("BasePart") and obj or (obj.PrimaryPart or obj:FindFirstChildOfClass("BasePart"))
-                        if part and part.Transparency < 1 then
-                            _farmStatus = "Collecting Chest: " .. obj.Name
-                            CollectTargetPart(part)
-                            task.wait(0.3)
+                local chestContainers = {
+                    Workspace:FindFirstChild("Chests"),
+                    Workspace:FindFirstChild("Chest"),
+                    Workspace:FindFirstChild("Island"),
+                    Workspace:FindFirstChild("Islands"),
+                    Workspace:FindFirstChild("Map"),
+                }
+                local scanned = false
+                for _, container in ipairs(chestContainers) do
+                    if container then
+                        scanned = true
+                        for i, obj in ipairs(container:GetDescendants()) do
+                            if not Settings.AutoChest or not _running then break end
+                            if i % 300 == 0 then task.wait() end
+                            if obj.Name:lower():find("chest") and (obj:IsA("BasePart") or obj:IsA("Model")) then
+                                local part = obj:IsA("BasePart") and obj or (obj.PrimaryPart or obj:FindFirstChildOfClass("BasePart"))
+                                if part and part.Transparency < 1 then
+                                    _farmStatus = "Collecting Chest: " .. obj.Name
+                                    CollectTargetPart(part)
+                                    task.wait(0.3)
+                                end
+                            end
+                        end
+                    end
+                end
+                if not scanned then
+                    for i, obj in ipairs(Workspace:GetDescendants()) do
+                        if not Settings.AutoChest or not _running then break end
+                        if i % 300 == 0 then task.wait() end
+                        if obj.Name:lower():find("chest") and (obj:IsA("BasePart") or obj:IsA("Model")) then
+                            local part = obj:IsA("BasePart") and obj or (obj.PrimaryPart or obj:FindFirstChildOfClass("BasePart"))
+                            if part and part.Transparency < 1 then
+                                _farmStatus = "Collecting Chest: " .. obj.Name
+                                CollectTargetPart(part)
+                                task.wait(0.3)
+                            end
                         end
                     end
                 end
             end)
         end
-        task.wait(1)
+        task.wait(2)
     end
 end)
 
@@ -2596,11 +2693,11 @@ do
 
         local now = tick()
         local bestPad = nil
-        if dState.padCache and dState.padCache.Parent and dState.padCacheMode == diffLower and (now - dState.padCacheTime) < 1.5 then
+        if dState.padCache and dState.padCache.Parent and dState.padCacheMode == diffLower and (now - dState.padCacheTime) < 8 then
             bestPad = dState.padCache
         else
             local bestScore = -math.huge
-            for _, obj in ipairs(Workspace:GetDescendants()) do
+            local function checkPadObj(obj)
                 if obj:IsA("BasePart") then
                     local hasTouch = obj:FindFirstChildOfClass("TouchTransmitter") ~= nil
                     local pName = obj.Name:lower()
@@ -2630,6 +2727,27 @@ do
                             bestPad = obj
                         end
                     end
+                end
+            end
+
+            local padFolders = {
+                Workspace:FindFirstChild("Dungeon"),
+                Workspace:FindFirstChild("Raid"),
+                Workspace:FindFirstChild("Lobby"),
+                Workspace:FindFirstChild("DungeonLobby"),
+            }
+            for _, folder in ipairs(padFolders) do
+                if folder then
+                    for _, obj in ipairs(folder:GetDescendants()) do
+                        checkPadObj(obj)
+                    end
+                end
+            end
+
+            if not bestPad then
+                for i, obj in ipairs(Workspace:GetDescendants()) do
+                    if i % 350 == 0 then task.wait() end
+                    checkPadObj(obj)
                 end
             end
             dState.padCache = bestPad
@@ -2785,7 +2903,7 @@ do
                         dState.currentMob = mob
                         dState.waitingAnchor = mobRoot.Position
                         if typeof(getgenv) == "function" then
-                            pcall(function() getgenv().PosMonSkill = mobRoot.CFrame end)
+                            pcall(function() getgenv().PosMonSkill = mobRoot end)
                         end
 
                         pcall(function()
@@ -4231,11 +4349,14 @@ local function GetMaterialCount(matName)
     return count
 end
 
+local _lastGroundMatScan = 0
 local function CollectGroundMaterial(keywords)
     if not keywords or #keywords == 0 then return false end
+    local now = tick()
+    if (now - _lastGroundMatScan) < 1.5 then return false end
+    _lastGroundMatScan = now
     local collected = false
-    for _, obj in ipairs(Workspace:GetDescendants()) do
-        if not Settings.AutoFarmMaterial or not _running then break end
+    local function checkMatObj(obj)
         if (obj:IsA("BasePart") or obj:IsA("Model")) and (not Character or not obj:IsDescendantOf(Character)) then
             local lname = obj.Name:lower()
             for _, kw in ipairs(keywords) do
@@ -4255,6 +4376,31 @@ local function CollectGroundMaterial(keywords)
                     break
                 end
             end
+        end
+    end
+
+    local matFolders = {
+        Workspace:FindFirstChild("Drops"),
+        Workspace:FindFirstChild("Items"),
+        Workspace:FindFirstChild("DroppedItems"),
+        Workspace:FindFirstChild("Material"),
+        Workspace:FindFirstChild("Materials"),
+    }
+    local hasMatFolder = false
+    for _, folder in ipairs(matFolders) do
+        if folder then
+            hasMatFolder = true
+            for _, obj in ipairs(folder:GetChildren()) do
+                if not Settings.AutoFarmMaterial or not _running then break end
+                checkMatObj(obj)
+            end
+        end
+    end
+    if not hasMatFolder then
+        for i, obj in ipairs(Workspace:GetDescendants()) do
+            if not Settings.AutoFarmMaterial or not _running then break end
+            if i % 300 == 0 then task.wait() end
+            checkMatObj(obj)
         end
     end
     return collected
@@ -4502,7 +4648,7 @@ local _lastSmartQuestAttempt = 0
 local function TryAcceptQuestSmart(quest, nearPos)
     if not quest or HasActiveQuest() then return end
     local now = tick()
-    if (now - _lastSmartQuestAttempt) < 6 then return end
+    if (now - _lastSmartQuestAttempt) < 3 then return end
     _lastSmartQuestAttempt = now
 
     pcall(function()
@@ -4841,9 +4987,9 @@ do
                 local method = getnamecallmethod()
                 local args = {...}
                 if _running and Settings.SkillAimbot and method == "InvokeServer" and tostring(self) == "SkillAction" then
-                    local targetCF = (typeof(getgenv) == "function") and getgenv().PosMonSkill or nil
-                    if typeof(targetCF) == "CFrame" and type(args[3]) == "table" and (args[3].Type == "Up" or args[3].Type == "Down") then
-                        args[3].MouseHit = targetCF
+                    local targetObj = (typeof(getgenv) == "function") and getgenv().PosMonSkill or nil
+                    if targetObj and type(args[3]) == "table" and (args[3].Type == "Up" or args[3].Type == "Down") then
+                        args[3].MouseHit = targetObj
                         return oldNamecall(self, table.unpack(args))
                     end
                 end
@@ -5449,7 +5595,7 @@ do
                     end
                 end
             end
-            task.wait(0.6)
+            task.wait(1.5)
         end
         clearAllEsp()
     end)
@@ -5730,7 +5876,7 @@ WeaponBringSec:Slider({
     Callback = function(v) Settings.BringOffset = v end,
 })
 WeaponBringSec:Slider({
-    Title = "Hover Height", Step = 1, Value = {Min = 5, Max = 35, Default = 14}, Flag = "HoverHeight",
+    Title = "Hover Height", Step = 1, Value = {Min = 10, Max = 50, Default = 20}, Flag = "HoverHeight",
     Callback = function(v) Settings.HoverHeight = v end,
 })
 WeaponBringSec:Slider({
@@ -7020,7 +7166,7 @@ spawn(function()
                 Player.Name, FormatNumber(level), FormatNumber(GetBeli()), FormatNumber(GetGems()), FormatNumber(GetBounty()), GetEquippedFruitName(), hp
             ))
         end)
-        wait(1)
+        wait(1.5)
     end
 end)
 
