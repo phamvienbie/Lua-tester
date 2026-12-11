@@ -27,6 +27,9 @@ local Config = {
     LineNumbers  = true,
     AutoSave     = true,
     Language     = "en",
+    Toasts       = true,
+    ConsoleOpen  = true,
+    ConsoleH     = 140,
 }
 
 -- ======================================================================
@@ -65,7 +68,7 @@ local function writeJson(name, data)
     if canFS then pcall(writefile, FOLDER .. "/" .. name, HttpService:JSONEncode(data)) end
 end
 
-local SAVE_KEYS = { "GlowSpeed", "Transparency", "UIScale", "FontSize", "Highlight", "LineNumbers", "AutoSave", "Language" }
+local SAVE_KEYS = { "GlowSpeed", "Transparency", "UIScale", "FontSize", "Highlight", "LineNumbers", "AutoSave", "Language", "Toasts", "ConsoleOpen", "ConsoleH" }
 do
     local s = readJson("settings.json")
     if s then
@@ -128,6 +131,14 @@ local STR = {
         ["btn.rejoin"] = "Rejoin", ["btn.jobid"] = "JobId", ["btn.unload"] = "Unload UI", ["set.jobidcopied"] = "JobId copied",
         ["dlg.unload"] = "Unload UI", ["dlg.unloadmsg"] = "Completely close %s?", ["dlg.close"] = "Close %s",
         ["dlg.closemsg"] = "Close the UI completely? (scripts are auto-saved)", ["btn.close"] = "Close",
+        ["home.myscripts"] = "MY SCRIPTS", ["home.more"] = "+%d more in Editor", ["stat.uptime"] = "Server uptime", ["stat.memory"] = "Memory", ["stat.scripts"] = "Saved scripts",
+        ["set.notif"] = "Notifications", ["set.notifdesc"] = "Show popup messages (errors always show)", ["btn.clearcache"] = "Clear image cache", ["set.cachecleared"] = "Cache cleared (%d files)", ["set.nocache"] = "Not supported by this executor",
+        ["nt.ok"] = "Success", ["nt.err"] = "Error", ["nt.info"] = "Notice", ["nt.warn"] = "Warning", ["nt.exec"] = "Script executed", ["nt.execfail"] = "Execution failed", ["nt.saved"] = "Saved", ["nt.copied"] = "Copied",
+        ["con.title"] = "Console", ["con.f.all"] = "All", ["con.f.out"] = "Output", ["con.f.warn"] = "Warn", ["con.f.err"] = "Error",
+        ["con.placeholder"] = "Run Lua... e.g. print(1+1)", ["con.empty"] = "No output yet. Roblox logs and script output show up here live.",
+        ["con.running"] = "> Running: %s", ["con.script"] = "script", ["con.done"] = "> Finished", ["con.copied"] = "Console log copied",
+        ["tool.console"] = "Console", ["ed.pos"] = "Ln %d, Col %d",
+        ["se.fetching"] = "Fetching script...", ["se.noscript"] = "This script has no source available", ["con.bg"] = "> Running in background",
         ["set.footer"] = "%s %s  •  Data: %s", ["set.nofs"] = "no file storage", ["welcome"] = "Welcome, %s!",
     },
     vi = {
@@ -164,6 +175,14 @@ local STR = {
         ["btn.rejoin"] = "Rejoin", ["btn.jobid"] = "JobId", ["btn.unload"] = "Hủy UI", ["set.jobidcopied"] = "Đã copy JobId",
         ["dlg.unload"] = "Hủy UI", ["dlg.unloadmsg"] = "Đóng hoàn toàn %s?", ["dlg.close"] = "Đóng %s",
         ["dlg.closemsg"] = "Đóng UI hoàn toàn? (script đã được tự động lưu)", ["btn.close"] = "Đóng",
+        ["home.myscripts"] = "SCRIPT CỦA TÔI", ["home.more"] = "+%d mục khác trong Editor", ["stat.uptime"] = "Server đã chạy", ["stat.memory"] = "Bộ nhớ", ["stat.scripts"] = "Script đã lưu",
+        ["set.notif"] = "Thông báo", ["set.notifdesc"] = "Hiện thông báo nhỏ (lỗi luôn hiện)", ["btn.clearcache"] = "Xóa cache ảnh", ["set.cachecleared"] = "Đã xóa cache (%d file)", ["set.nocache"] = "Executor không hỗ trợ",
+        ["nt.ok"] = "Thành công", ["nt.err"] = "Lỗi", ["nt.info"] = "Thông báo", ["nt.warn"] = "Cảnh báo", ["nt.exec"] = "Đã chạy script", ["nt.execfail"] = "Chạy script thất bại", ["nt.saved"] = "Đã lưu", ["nt.copied"] = "Đã copy",
+        ["con.title"] = "Console", ["con.f.all"] = "Tất cả", ["con.f.out"] = "Output", ["con.f.warn"] = "Warn", ["con.f.err"] = "Lỗi",
+        ["con.placeholder"] = "Chạy Lua... vd: print(1+1)", ["con.empty"] = "Chưa có output. Log Roblox và kết quả script sẽ hiện ở đây theo thời gian thực.",
+        ["con.running"] = "> Đang chạy: %s", ["con.script"] = "script", ["con.done"] = "> Hoàn tất", ["con.copied"] = "Đã copy log console",
+        ["tool.console"] = "Console", ["ed.pos"] = "Dòng %d, Cột %d",
+        ["se.fetching"] = "Đang tải mã script...", ["se.noscript"] = "Script này không có mã nguồn", ["con.bg"] = "> Đang chạy nền",
         ["set.footer"] = "%s %s  •  Dữ liệu: %s", ["set.nofs"] = "không lưu file", ["welcome"] = "Chào %s!",
     },
 }
@@ -380,6 +399,11 @@ local ICONS = {
     keyboard  = { { "r", 2, 6, 20, 12, 2.5 }, "M6 10 H7", "M10 10 H11", "M14 10 H15", "M18 10 H19", "M7 14 H17" },
     user      = { { "c", 12, 8, 4 }, "M4 21 C4 16.5 7.5 14 12 14 C16.5 14 20 16.5 20 21" },
     globe     = { { "c", 12, 12, 9 }, "M3 12 H21", "M12 3 C15 6 16 9 16 12 C16 15 15 18 12 21", "M12 3 C9 6 8 9 8 12 C8 15 9 18 12 21" },
+    down      = { "M12 5 V19", "M6 13 L12 19 L18 13" },
+    up        = { "M12 19 V5", "M6 11 L12 5 L18 11" },
+    undo      = { "M9 14 L4 9 L9 4", "M4 9 H15 C18.3 9 21 11.7 21 15 C21 18.3 18.3 21 15 21 H9" },
+    redo      = { "M15 14 L20 9 L15 4", "M20 9 H9 C5.7 9 3 11.7 3 15 C3 18.3 5.7 21 9 21 H15" },
+    send      = { "M3 11 L21 3 L13 21 L11 13 Z" },
     terminal  = { { "r", 3, 4, 18, 16, 3 }, "M7 9 L10 12 L7 15", "M12 15 H16" },
 }
 
@@ -673,12 +697,39 @@ local function draggable(handle, target, onTap)
     end)
 end
 
-local function run(src)
-    if not loadstring then return false, T("err.noloadstring") end
+local logHook = nil   -- được gán bởi Console của Editor
+local runNotify = nil -- thông báo lỗi chạy muộn (gán sau khi có toast)
+local function run(src, name)
+    local function fail(msg)
+        if logHook then logHook("error", msg) end
+        return false, msg
+    end
+    if logHook then logHook("exec", T("con.running", name or T("con.script"))) end
+    if type(src) ~= "string" or src:gsub("%s", "") == "" then return fail(T("se.noscript")) end
+    if not loadstring then return fail(T("err.noloadstring")) end
     local f, err = loadstring(src)
-    if not f then return false, T("err.syntax", tostring(err)) end
-    local ok, e = pcall(f)
-    if not ok then return false, T("err.runtime", tostring(e)) end
+    if not f then return fail(T("err.syntax", tostring(err))) end
+
+    -- chạy ở thread riêng: script có vòng lặp vô hạn / yield không làm treo UI
+    local state = { done = false, ok = true, err = nil, returned = false }
+    task.spawn(function()
+        local ok, e = pcall(f)
+        state.done, state.ok, state.err = true, ok, e
+        if not ok and state.returned then
+            local msg = T("err.runtime", tostring(e))
+            if logHook then logHook("error", msg) end
+            if runNotify then runNotify(msg) end
+        end
+    end)
+    local t0 = os.clock()
+    while not state.done and os.clock() - t0 < 0.35 do task.wait() end
+    state.returned = true
+    if state.done then
+        if not state.ok then return fail(T("err.runtime", tostring(state.err))) end
+        if logHook then logHook("exec", T("con.done")) end
+    elseif logHook then
+        logHook("exec", T("con.bg"))
+    end
     return true
 end
 
@@ -885,32 +936,118 @@ local sidebar = new("Frame", { Position = UDim2.fromOffset(8, 55), Size = UDim2.
 round(sidebar, 14); stroke(sidebar)
 local content = new("Frame", { Position = UDim2.fromOffset(74, 55), Size = UDim2.new(1, -82, 1, -63), BackgroundTransparency = 1, Parent = main })
 
--- Toast
-local toastF = new("Frame", {
-    AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, 60),
-    Size = UDim2.fromOffset(math.min(320, W - 40), 40), BackgroundColor3 = Color3.fromRGB(28, 28, 36), ZIndex = 60, Parent = main,
-})
-round(toastF, 12)
-stroke(toastF, WHITE, 1, 0.85)
-local toastIcons = {}
-for kind, spec in pairs({ ok = { "check", C.green }, err = { "alert", C.red }, info = { "info", C.blue } }) do
-    local ic = Icon(toastF, spec[1], 18, spec[2], { Position = UDim2.fromOffset(12, 11) })
-    ic.Visible = false
-    toastIcons[kind] = ic
+-- ======================================================================
+-- THÔNG BÁO (card trượt vào từ góc dưới bên phải màn hình)
+-- ======================================================================
+local toast
+do
+    local NW = math.max(230, math.min(310, vp.X - 24))
+    local NH = 68
+    local host = new("Frame", {
+        Name = "Notifications", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -14, 1, -14),
+        Size = UDim2.new(0, NW, 1, -28), BackgroundTransparency = 1, ZIndex = 700, Parent = gui,
+    })
+    new("UIListLayout", {
+        Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder,
+        VerticalAlignment = Enum.VerticalAlignment.Bottom, HorizontalAlignment = Enum.HorizontalAlignment.Right, Parent = host,
+    })
+    local KIND = {
+        ok   = { "check", C.green, "nt.ok" },
+        err  = { "alert", C.red,   "nt.err" },
+        info = { "info",  C.blue,  "nt.info" },
+        warn = { "alert", C.amber, "nt.warn" },
+    }
+    local seq, active, order = 0, {}, {}
+
+    local function remove(n)
+        if n.dead then return end
+        n.dead = true
+        n.life = n.life + 1
+        if active[n.key] == n then active[n.key] = nil end
+        for i, x in ipairs(order) do
+            if x == n then table.remove(order, i) break end
+        end
+        if n.prog then n.prog:Cancel() end
+        tween(n.card, 0.28, { Position = UDim2.new(1, 30, 0, 0) })
+        task.delay(0.22, function()
+            tween(n.wrap, 0.2, { Size = UDim2.new(1, 0, 0, 0) })
+            task.delay(0.24, function() n.wrap:Destroy() end)
+        end)
+    end
+    local function startLife(n, dur)
+        n.life = n.life + 1
+        local my = n.life
+        if n.prog then n.prog:Cancel() end
+        n.fill.Size = UDim2.new(1, 0, 1, 0)
+        n.prog = TweenService:Create(n.fill, TweenInfo.new(dur, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 1, 0) })
+        n.prog:Play()
+        task.delay(dur, function()
+            if n.life == my and not n.dead then remove(n) end
+        end)
+    end
+
+    toast = function(msg, kind, title, dur)
+        kind = KIND[kind] and kind or "info"
+        if Config.Toasts == false and kind ~= "err" then return end
+        local spec = KIND[kind]
+        msg = tostring(msg or "")
+        title = title or T(spec[3])
+        dur = dur or (kind == "err" and 5 or 3.2)
+        local key = kind .. "|" .. title .. "|" .. msg
+
+        -- thông báo trùng: gộp lại + đếm số lần
+        local ex = active[key]
+        if ex and not ex.dead then
+            ex.count = ex.count + 1
+            ex.titleLbl.Text = title .. "  ×" .. ex.count
+            startLife(ex, dur)
+            ex.card.Position = UDim2.new(0, -8, 0, 0)
+            tween(ex.card, 0.3, { Position = UDim2.new(0, 0, 0, 0) }, Enum.EasingStyle.Back)
+            return
+        end
+
+        while #order >= 4 do remove(order[1]) end
+
+        seq = seq + 1
+        local wrap = new("Frame", { Size = UDim2.new(1, 0, 0, NH), BackgroundTransparency = 1, LayoutOrder = seq, Parent = host })
+        local card = new("Frame", {
+            Size = UDim2.new(1, 0, 1, 0), Position = UDim2.new(1, 30, 0, 0), BackgroundColor3 = WHITE, Parent = wrap,
+        })
+        round(card, 14)
+        gradient(card, Color3.fromRGB(31, 31, 40), Color3.fromRGB(16, 16, 21), 120)
+        stroke(card, spec[2], 1, 0.66)
+        local strip = new("Frame", { Position = UDim2.fromOffset(0, 16), Size = UDim2.fromOffset(3, NH - 32), BackgroundColor3 = spec[2], BorderSizePixel = 0, Parent = card })
+        round(strip, 2)
+        local tile = new("Frame", { Position = UDim2.fromOffset(14, 14), Size = UDim2.fromOffset(36, 36), BackgroundColor3 = spec[2], BackgroundTransparency = 0.84, Parent = card })
+        round(tile, 11)
+        Icon(tile, spec[1], 18, spec[2], { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0) })
+        local tl = label(card, "", { Position = UDim2.fromOffset(60, 11), Size = UDim2.new(1, -96, 0, 16), Font = F.GothamBold, TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd })
+        tl.Text = title
+        local ml = label(card, "", {
+            Position = UDim2.fromOffset(60, 29), Size = UDim2.new(1, -74, 0, 28), TextSize = 11, TextColor3 = C.sub,
+            TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.AtEnd,
+        })
+        ml.Text = msg
+        local track = new("Frame", { Position = UDim2.new(0, 14, 1, -7), Size = UDim2.new(1, -28, 0, 2), BackgroundColor3 = WHITE, BackgroundTransparency = 0.92, BorderSizePixel = 0, Parent = card })
+        round(track, 1)
+        local fill = new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = spec[2], BorderSizePixel = 0, Parent = track })
+        round(fill, 1)
+
+        local n = { key = key, wrap = wrap, card = card, fill = fill, titleLbl = tl, count = 1, life = 0, dead = false }
+        local x = new("TextButton", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 8), Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1, Text = "", Parent = card })
+        local _, setX = Icon(x, "x", 11, C.sub, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0) })
+        x.MouseEnter:Connect(function() setX(C.red, 0.1) end)
+        x.MouseLeave:Connect(function() setX(C.sub, 0.1) end)
+        x.Activated:Connect(function() remove(n) end)
+
+        active[key] = n
+        order[#order + 1] = n
+        tween(card, 0.45, { Position = UDim2.new(0, 0, 0, 0) }, Enum.EasingStyle.Back)
+        startLife(n, dur)
+    end
 end
-local toastTxt = label(toastF, "", { Position = UDim2.fromOffset(38, 0), Size = UDim2.new(1, -48, 1, 0), TextSize = 12, Font = F.GothamMedium, TextTruncate = Enum.TextTruncate.AtEnd })
-local toastToken = 0
-local function toast(msg, kind)
-    kind = kind or "info"
-    toastToken = toastToken + 1
-    local t = toastToken
-    for k, ic in pairs(toastIcons) do ic.Visible = (k == kind) end
-    toastTxt.Text = msg
-    tween(toastF, 0.35, { Position = UDim2.new(0.5, 0, 1, -12) }, Enum.EasingStyle.Back)
-    task.delay(2.4, function()
-        if t == toastToken then tween(toastF, 0.25, { Position = UDim2.new(0.5, 0, 1, 60) }) end
-    end)
-end
+
+runNotify = function(msg) toast(msg, "err", T("nt.execfail")) end
 
 -- Hộp thoại (nhập tên / xác nhận)
 local overlay = new("TextButton", {
@@ -1118,6 +1255,51 @@ do
     local sPerf    = statCard("activity", "FPS | Ping")
     local sAge     = statCard("calendar", "~stat.age")
     local sExec    = statCard("cpu", "Executor")
+    local sUp      = statCard("zap", "~stat.uptime")
+    local sMem     = statCard("activity", "~stat.memory")
+    local sScr     = (cols == 3) and statCard("code", "~stat.scripts") or nil
+
+    -- Script của tôi (các mục trong Editor) -> chạy / mở nhanh
+    local refreshMine
+    local mine = new("Frame", { Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = C.el, LayoutOrder = 5, Parent = homeScroll })
+    round(mine, 16); stroke(mine)
+    pad(mine, 12, 10, 12, 10)
+    new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = mine })
+    do
+        local hd = new("Frame", { Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, LayoutOrder = 0, Parent = mine })
+        Icon(hd, "code", 14, C.sub, { Position = UDim2.fromOffset(0, 2) })
+        label(hd, "~home.myscripts", { Position = UDim2.fromOffset(20, 2), Size = UDim2.new(1, -20, 0, 14), TextSize = 10, TextColor3 = C.sub, Font = F.GothamBold })
+    end
+    local mySig = ""
+    local MAX_MINE = 4
+    refreshMine = function()
+        local parts = {}
+        for _, tb in ipairs(Tabs.list) do parts[#parts + 1] = tb.id .. ":" .. tostring(tb.name) end
+        local sig = table.concat(parts, "|")
+        if sig == mySig then return end
+        mySig = sig
+        for _, c in ipairs(mine:GetChildren()) do
+            if c.Name == "Row" or c.Name == "More" then c:Destroy() end
+        end
+        for i, tb in ipairs(Tabs.list) do
+            if i > MAX_MINE then break end
+            local row = new("Frame", { Name = "Row", Size = UDim2.new(1, 0, 0, 38), BackgroundColor3 = C.btn, LayoutOrder = i, Parent = mine })
+            round(row, 10)
+            label(row, tostring(tb.name), { Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -92, 1, 0), Font = F.GothamMedium, TextTruncate = Enum.TextTruncate.AtEnd })
+            ibtn(row, "play", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -42, 0.5, 0), Size = UDim2.fromOffset(30, 30), IconSize = 14 }, function()
+                local ok, err = run(tb.text or "", tostring(tb.name))
+                if ok then toast(tostring(tb.name), "ok", T("nt.exec")) else toast(err, "err", T("nt.execfail")) end
+            end, true)
+            ibtn(row, "edit", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0), Size = UDim2.fromOffset(30, 30), IconSize = 14 }, function()
+                Ed.switchTab(tb.id); showTab("Editor")
+            end)
+        end
+        if #Tabs.list > MAX_MINE then
+            local more = label(mine, "", { Name = "More", Size = UDim2.new(1, 0, 0, 14), LayoutOrder = MAX_MINE + 1, TextSize = 10, TextColor3 = C.sub, TextXAlignment = XA.Center })
+            reg(function() more.Text = T("home.more", #Tabs.list - MAX_MINE) end, more)
+        end
+    end
+    refreshMine()
 
     local execName = nil
     pcall(function() if identifyexecutor then execName = (identifyexecutor()) end end)
@@ -1155,6 +1337,11 @@ do
                 sPerf(math.floor(fps) .. " | " .. ping .. "ms")
                 sAge(T("days", LP.AccountAge))
                 sExec(execName or T("unknown"))
+                local up = fmtTime(workspace.DistributedGameTime):gsub("^0d ", "")
+                sUp(up)
+                sMem(string.format("%.0f MB", Stats:GetTotalMemoryUsageMb()))
+                if sScr then sScr(tostring(#Tabs.list)) end
+                refreshMine()
                 gameSub.Text = "Place " .. game.PlaceId .. "  •  " .. string.sub(game.JobId, 1, 8)
                 perfChip.Text = math.floor(fps) .. " fps  " .. ping .. "ms"
             end)
@@ -1258,7 +1445,8 @@ do
     edScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
         lnLabel.Position = UDim2.fromOffset(0, 6 - edScroll.CanvasPosition.Y)
     end)
-    local statusLbl = label(pEditor, "", { Position = UDim2.new(0, 2, 1, -50), Size = UDim2.new(1, -4, 0, 12), TextSize = 10, TextColor3 = C.sub })
+    local statusLbl = label(pEditor, "", { Position = UDim2.new(0, 2, 1, -50), Size = UDim2.new(1, -112, 0, 12), TextSize = 10, TextColor3 = C.sub, TextTruncate = Enum.TextTruncate.AtEnd })
+    local posLbl = label(pEditor, "", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -2, 1, -50), Size = UDim2.fromOffset(106, 12), TextSize = 10, TextColor3 = C.sub, TextXAlignment = XA.Right })
 
     local function findTab(id)
         for i, t in ipairs(Tabs.list) do if t.id == id then return t, i end end
@@ -1295,13 +1483,70 @@ do
         renderTabs()
         saveScripts()
     end
+    -- lịch sử Undo / Redo (theo từng mục script)
+    local hist, snapToken = {}, 0
+    local function ensureH(tb)
+        if not hist[tb.id] then hist[tb.id] = { s = { tb.text or "" }, i = 1 } end
+        return hist[tb.id]
+    end
+    local function pushSnap(tb)
+        local h = ensureH(tb)
+        local txt = editor.Text
+        if txt == h.s[h.i] then return end
+        for j = #h.s, h.i + 1, -1 do h.s[j] = nil end
+        h.s[#h.s + 1] = txt
+        if #h.s > 80 then table.remove(h.s, 1) end
+        h.i = #h.s
+    end
+    local function applyText(txt)
+        loadingText = true
+        editor.Text = txt
+        loadingText = false
+        local tb = curTab()
+        if tb then tb.text = txt end
+        refreshEditor(); saveScripts()
+    end
+    local function undo()
+        local tb = curTab(); if not tb then return end
+        snapToken = snapToken + 1
+        pushSnap(tb)
+        local h = ensureH(tb)
+        if h.i > 1 then h.i = h.i - 1; applyText(h.s[h.i]) end
+    end
+    local function redo()
+        local tb = curTab(); if not tb then return end
+        snapToken = snapToken + 1
+        local h = ensureH(tb)
+        if h.i < #h.s then h.i = h.i + 1; applyText(h.s[h.i]) end
+    end
     editor:GetPropertyChangedSignal("Text"):Connect(function()
         if loadingText then return end
         local tb = curTab()
-        if tb then tb.text = editor.Text end
+        if tb then
+            ensureH(tb)
+            tb.text = editor.Text
+            snapToken = snapToken + 1
+            local my, id = snapToken, tb.id
+            task.delay(0.6, function()
+                if my ~= snapToken then return end
+                local cur = curTab()
+                if cur and cur.id == id then pushSnap(cur) end
+            end)
+        end
         refreshEditor()
         saveScripts()
     end)
+    -- vị trí con trỏ (dòng / cột)
+    local function updatePos()
+        local cp = editor.CursorPosition
+        if cp < 1 then posLbl.Text = "" return end
+        local before = editor.Text:sub(1, cp - 1)
+        local _, nl = before:gsub("\n", "")
+        local lastNl = before:match(".*()\n")
+        posLbl.Text = T("ed.pos", nl + 1, #before - (lastNl or 0) + 1)
+    end
+    editor:GetPropertyChangedSignal("CursorPosition"):Connect(updatePos)
+    reg(updatePos, posLbl)
 
     -- tên mặc định: số nhỏ nhất chưa dùng (xóa "Script 2" -> tạo mới sẽ lại là "Script 2")
     local function nextName()
@@ -1379,6 +1624,279 @@ do
 
     addBtn.Activated:Connect(function() newTab(); toast(T("ed.newtab"), "ok") end)
 
+    -- ==================================================================
+    -- CONSOLE: Output + Input + log Roblox (không cần mở F9)
+    -- ==================================================================
+    local Con = {}
+    do
+        local LogService = game:GetService("LogService")
+        local pageH = H - 63
+        local MINH = 124
+        local MAXH = math.max(MINH, pageH - 94 - 90)
+        Config.ConsoleH = math.clamp(tonumber(Config.ConsoleH) or 140, MINH, MAXH)
+
+        local panel = new("Frame", {
+            Name = "Console", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -54), Size = UDim2.new(1, 0, 0, 0),
+            BackgroundColor3 = Color3.fromRGB(11, 11, 15), ClipsDescendants = true, Visible = false, Parent = pEditor,
+        })
+        round(panel, 14); stroke(panel, WHITE, 1, 0.88)
+
+        -- tay nắm kéo đổi chiều cao
+        local grab = new("TextButton", { Size = UDim2.new(1, 0, 0, 14), BackgroundTransparency = 1, Text = "", Parent = panel })
+        local pillG = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 7), Size = UDim2.fromOffset(34, 4), BackgroundColor3 = C.btnH, BorderSizePixel = 0, Parent = grab })
+        round(pillG, 2)
+
+        local hdr = new("ScrollingFrame", {
+            Position = UDim2.fromOffset(8, 14), Size = UDim2.new(1, -16, 0, 28), BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X,
+            ScrollingDirection = Enum.ScrollingDirection.X, Parent = panel,
+        })
+        new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Parent = hdr })
+        local ttl = new("Frame", { Size = UDim2.fromOffset(76, 24), BackgroundTransparency = 1, LayoutOrder = 0, Parent = hdr })
+        Icon(ttl, "terminal", 14, Config.Accent, { Position = UDim2.fromOffset(0, 5) })
+        label(ttl, "~con.title", { Position = UDim2.fromOffset(20, 0), Size = UDim2.new(1, -20, 1, 0), Font = F.GothamBold, TextSize = 12 })
+
+        local logScroll = new("ScrollingFrame", {
+            Position = UDim2.fromOffset(8, 44), Size = UDim2.new(1, -16, 1, -44 - 40), BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 3, ScrollBarImageColor3 = C.btnH, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            ScrollingDirection = Enum.ScrollingDirection.Y, Parent = panel,
+        })
+        new("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder, Parent = logScroll })
+        local emptyLbl = label(panel, "~con.empty", {
+            Position = UDim2.fromOffset(16, 44), Size = UDim2.new(1, -32, 1, -44 - 40), TextSize = 11, TextColor3 = C.sub,
+            TextWrapped = true, TextXAlignment = XA.Center,
+        })
+
+        -- ----- dữ liệu log -----
+        local logs, seqN, pending, vis = {}, 0, {}, {}
+        local MAXLOG, MAXVIS = 500, 250
+        local filter, stick, countsDirty = "all", true, false
+        local counts = { warn = 0, error = 0 }
+        local COL = {
+            print = C.text, info = C.blue, warn = C.amber, error = C.red,
+            exec = Color3.fromRGB(190, 160, 255), result = C.green,
+        }
+        local function passes(k)
+            if filter == "all" then return true end
+            if filter == "warn" then return k == "warn" end
+            if filter == "error" then return k == "error" end
+            return k ~= "warn" and k ~= "error"
+        end
+        local function fmtLine(e)
+            local col = (e.k == "in") and Config.Accent or COL[e.k] or C.text
+            return '<font color="#5C6070">' .. os.date("%H:%M:%S", e.ts) .. '</font>  <font color="' .. hexc(col) .. '">' .. esc(e.t) .. "</font>"
+        end
+        local function makeLine(e)
+            local l = new("TextLabel", {
+                LayoutOrder = e.n, Size = UDim2.new(1, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+                RichText = true, TextWrapped = true, Font = F.Code, TextSize = 12, TextColor3 = C.text,
+                TextXAlignment = XA.Left, TextYAlignment = Enum.TextYAlignment.Top, Text = fmtLine(e), Parent = logScroll,
+            })
+            vis[#vis + 1] = l
+            if #vis > MAXVIS then table.remove(vis, 1):Destroy() end
+        end
+        local function rerender()
+            for _, l in ipairs(vis) do l:Destroy() end
+            vis, pending = {}, {}
+            local list = {}
+            for _, e in ipairs(logs) do if passes(e.k) then list[#list + 1] = e end end
+            for i = math.max(1, #list - MAXVIS + 1), #list do makeLine(list[i]) end
+            emptyLbl.Visible = (#vis == 0)
+        end
+        local function push(k, text, ts)
+            text = tostring(text)
+            if #text > 1500 then text = text:sub(1, 1500) .. "…" end
+            seqN = seqN + 1
+            local e = { k = k, t = text, ts = ts or os.time(), n = seqN }
+            logs[#logs + 1] = e
+            if #logs > MAXLOG then table.remove(logs, 1) end
+            if k == "warn" or k == "error" then counts[k] = counts[k] + 1; countsDirty = true end
+            if passes(k) then
+                pending[#pending + 1] = e
+                if #pending > 600 then for _ = 1, 300 do table.remove(pending, 1) end end
+            end
+        end
+        logHook = function(k, t) push(k, t) end
+        Ed.log = push
+
+        -- ----- bộ lọc -----
+        local pills = {}
+        local setFilter
+        local function pillText(key, n)
+            return T(key) .. ((n and n > 0) and ("  " .. (n > 99 and "99+" or tostring(n))) or "")
+        end
+        local function refreshPills()
+            for id, p in pairs(pills) do
+                local on = (id == filter)
+                p.b.Text = pillText(p.key, p.cnt and counts[p.cnt] or nil)
+                p.b.BackgroundColor3 = on and Config.Accent or C.btn
+                p.b.TextColor3 = on and C.dark or C.sub
+            end
+        end
+        local function mkPill(id, key, cnt, order)
+            local b = new("TextButton", {
+                AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 0, 24), LayoutOrder = order, AutoButtonColor = false,
+                Text = "", Font = F.GothamBold, TextSize = 10, BackgroundColor3 = C.btn, Parent = hdr,
+            })
+            round(b, 12); pad(b, 10, 0, 10, 0)
+            b.Activated:Connect(function() setFilter(id) end)
+            pills[id] = { b = b, key = key, cnt = cnt }
+        end
+        setFilter = function(id)
+            filter = id
+            refreshPills()
+            rerender()
+        end
+        mkPill("all", "con.f.all", nil, 1)
+        mkPill("print", "con.f.out", nil, 2)
+        mkPill("warn", "con.f.warn", "warn", 3)
+        mkPill("error", "con.f.err", "error", 4)
+        reg(refreshPills, panel)
+        bindAccent(refreshPills)
+
+        local function hbtn(icon, order, cb)
+            return ibtn(hdr, icon, "", { Size = UDim2.fromOffset(26, 26), IconSize = 13, LayoutOrder = order }, cb)
+        end
+        hbtn("trash", 5, function()
+            logs, pending = {}, {}
+            counts.warn, counts.error = 0, 0
+            refreshPills(); rerender()
+        end)
+        hbtn("copy", 6, function()
+            local out = {}
+            for _, e in ipairs(logs) do
+                if passes(e.k) then out[#out + 1] = "[" .. os.date("%H:%M:%S", e.ts) .. "] " .. e.t end
+            end
+            if copy(table.concat(out, "\n")) then toast(T("con.copied"), "ok", T("nt.copied")) else toast(T("ed.noclip"), "err") end
+        end)
+        local function scrollBottom()
+            logScroll.CanvasPosition = Vector2.new(0, math.max(0, logScroll.AbsoluteCanvasSize.Y - logScroll.AbsoluteWindowSize.Y))
+        end
+        local asIc
+        local function paintAS() if asIc then asIc(stick and Config.Accent or C.sub, 0.15) end end
+        local _
+        _, asIc = hbtn("down", 7, function()
+            stick = not stick
+            paintAS()
+            if stick then scrollBottom() end
+        end)
+        bindAccent(paintAS)
+        hbtn("x", 8, function() Con.setOpen(false) end)
+        logScroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(function() if stick then scrollBottom() end end)
+
+        -- ----- nhận log Roblox (thay F9) -----
+        local MT = Enum.MessageType
+        local function mapType(mt)
+            if mt == MT.MessageWarning then return "warn" end
+            if mt == MT.MessageError then return "error" end
+            if mt == MT.MessageInfo then return "info" end
+            return "print"
+        end
+        pcall(function()
+            local h = LogService:GetLogHistory()
+            for i = math.max(1, #h - 79), #h do push(mapType(h[i].messageType), h[i].message, h[i].timestamp) end
+        end)
+        gbind(LogService.MessageOut, function(msg, mt) push(mapType(mt), msg) end)
+        gbind(RunService.Heartbeat, function()
+            if #pending == 0 and not countsDirty then return end
+            if not panel.Visible then pending = {} return end
+            for _ = 1, math.min(#pending, 30) do makeLine(table.remove(pending, 1)) end
+            emptyLbl.Visible = (#vis == 0)
+            if countsDirty then countsDirty = false; refreshPills() end
+        end)
+
+        -- ----- ô nhập lệnh -----
+        local inBar = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -6), Size = UDim2.new(1, -16, 0, 30), BackgroundColor3 = C.bg, Parent = panel })
+        round(inBar, 10); stroke(inBar, WHITE, 1, 0.9)
+        label(inBar, ">", { Position = UDim2.fromOffset(10, 0), Size = UDim2.fromOffset(12, 30), Font = F.GothamBold, TextSize = 14, TextColor3 = Config.Accent })
+        local inBox = new("TextBox", {
+            Position = UDim2.fromOffset(24, 0), Size = UDim2.new(1, -24 - 92, 1, 0), BackgroundTransparency = 1, Text = "",
+            PlaceholderText = T("con.placeholder"), PlaceholderColor3 = C.sub, TextColor3 = C.text, Font = F.Code, TextSize = 12,
+            ClearTextOnFocus = false, TextXAlignment = XA.Left, Parent = inBar,
+        })
+        ph(inBox, "con.placeholder")
+        local ibHist, ibIdx = {}, 0
+        local function runInput(src)
+            push("in", "> " .. src)
+            if not loadstring then push("error", T("err.noloadstring")) return end
+            local f = loadstring("return " .. src)
+            local isExpr = f ~= nil
+            if not f then
+                local err
+                f, err = loadstring(src)
+                if not f then push("error", T("err.syntax", tostring(err))) return end
+            end
+            task.spawn(function()
+                local res = table.pack(pcall(f))
+                if not res[1] then
+                    push("error", tostring(res[2]))
+                elseif isExpr and res.n > 1 then
+                    local o = {}
+                    for i = 2, res.n do o[#o + 1] = tostring(res[i]) end
+                    push("result", "= " .. table.concat(o, "   "))
+                end
+            end)
+        end
+        local function submit()
+            local src = inBox.Text:gsub("^%s+", ""):gsub("%s+$", "")
+            if src == "" then return end
+            inBox.Text = ""
+            ibHist[#ibHist + 1] = src
+            if #ibHist > 50 then table.remove(ibHist, 1) end
+            ibIdx = 0
+            runInput(src)
+            task.defer(function() inBox:CaptureFocus() end)
+        end
+        local function histStep(d)
+            if #ibHist == 0 then return end
+            ibIdx = math.clamp(ibIdx + d, 0, #ibHist)
+            inBox.Text = (ibIdx == 0) and "" or ibHist[#ibHist - ibIdx + 1]
+        end
+        ibtn(inBar, "up", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -62, 0.5, 0), Size = UDim2.fromOffset(24, 24), IconSize = 12 }, function() histStep(1) end)
+        ibtn(inBar, "down", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -34, 0.5, 0), Size = UDim2.fromOffset(24, 24), IconSize = 12 }, function() histStep(-1) end)
+        ibtn(inBar, "send", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(26, 24), IconSize = 12 }, submit, true)
+        inBox.FocusLost:Connect(function(enter) if enter then submit() end end)
+
+        -- ----- kéo đổi chiều cao -----
+        local drag = { on = false, y = 0, h = 0 }
+        local function isPtr(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
+        grab.InputBegan:Connect(function(i)
+            if isPtr(i) then drag.on, drag.y, drag.h = true, i.Position.Y, Config.ConsoleH end
+        end)
+        gbind(UIS.InputChanged, function(i)
+            if drag.on and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+                local k = (uiK.rs and uiK.rs.Scale) or 1
+                local h = math.clamp(drag.h - (i.Position.Y - drag.y) / k, MINH, MAXH)
+                Config.ConsoleH = h
+                panel.Size = UDim2.new(1, 0, 0, h)
+                edWrap.Size = UDim2.new(1, 0, 1, -94 - (h + 8))
+            end
+        end)
+        gbind(UIS.InputEnded, function(i)
+            if drag.on and isPtr(i) then drag.on = false; saveSettings() end
+        end)
+
+        -- ----- bật / tắt -----
+        function Con.setOpen(v, instant)
+            Config.ConsoleOpen = v
+            local ch = Config.ConsoleH
+            local t = instant and 0 or 0.25
+            if v then
+                panel.Visible = true
+                refreshPills(); rerender()
+            end
+            tween(edWrap, t, { Size = UDim2.new(1, 0, 1, -94 - (v and (ch + 8) or 0)) }, Enum.EasingStyle.Quint)
+            tween(panel, t, { Size = UDim2.new(1, 0, 0, v and ch or 0) }, Enum.EasingStyle.Quint)
+            if not v then
+                task.delay(t, function() if not Config.ConsoleOpen then panel.Visible = false end end)
+            end
+            if not instant then saveSettings() end
+            if Con.onToggle then Con.onToggle(v) end
+        end
+        paintAS()
+        refreshPills()
+    end
+
     -- thanh công cụ
     local tool = new("ScrollingFrame", {
         Position = UDim2.new(0, 0, 1, -34), Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, BorderSizePixel = 0,
@@ -1390,12 +1908,18 @@ do
         return ibtn(tool, icon, text, { Size = nil }, cb, primary)
     end
     tbtn("play", "~tool.execute", function()
-        local ok, err = run(editor.Text)
-        if ok then toast(T("ed.ran"), "ok") else toast(err, "err") end
+        local t = curTab()
+        local ok, err = run(editor.Text, t and t.name)
+        if ok then toast(t and t.name or T("ed.ran"), "ok", T("nt.exec")) else toast(err, "err", T("nt.execfail")) end
     end, true)
+    tbtn("undo", "", undo)
+    tbtn("redo", "", redo)
+    local conBtn, conIc = tbtn("terminal", "~tool.console", function() Con.setOpen(not Config.ConsoleOpen) end)
+    function Con.onToggle(v) conIc(v and Config.Accent or C.text, 0.15) end
+    bindAccent(function() Con.onToggle(Config.ConsoleOpen) end)
     tbtn("trash", "~tool.clear", function() editor.Text = ""; toast(T("ed.cleared")) end)
     tbtn("copy", "~tool.copy", function()
-        if copy(editor.Text) then toast(T("ed.copied"), "ok") else toast(T("ed.noclip"), "err") end
+        if copy(editor.Text) then toast(T("ed.copied"), "ok", T("nt.copied")) else toast(T("ed.noclip"), "err") end
     end)
     tbtn("clipboard", "~tool.paste", function()
         if getclipboard then editor.Text = getclipboard(); toast(T("ed.pasted"), "ok") else toast(T("ed.nogetclip"), "err") end
@@ -1412,11 +1936,14 @@ do
         local t = curTab()
         local safe = t.name:gsub("[^%w_%-%. ]", "_")
         pcall(writefile, FOLDER .. "/" .. safe .. ".lua", editor.Text)
-        toast(T("ed.saved", FOLDER .. "/" .. safe .. ".lua"), "ok")
+        toast(T("ed.saved", FOLDER .. "/" .. safe .. ".lua"), "ok", T("nt.saved"))
     end)
 
     -- API chia sẻ
+    Con.setOpen(Config.ConsoleOpen, true)
+    updatePos()
     Ed.newTab = newTab
+    Ed.switchTab = switchTab
     Ed.refresh = refreshEditor
     function Ed.init()
         loadingText = true
@@ -1598,6 +2125,8 @@ do
         end)
     end
 
+    function Ed.clearImgCache() for k in pairs(imgCache) do imgCache[k] = nil end end
+
     -- ---------- CARD ----------
     local function addCard(s)
         state.order = state.order + 1
@@ -1630,19 +2159,46 @@ do
         if s.key then tags = tags .. '   <font color="#FFC878">KEY</font>' end
         label(f, tags, { Position = UDim2.fromOffset(tx, 46), Size = UDim2.new(1, -(tx + 12), 0, 14), TextSize = 10, Font = F.GothamBold, RichText = true })
 
-        local src = s.script or ""
+        local src = type(s.script) == "string" and s.script or ""
         local title = tostring(s.title or "Script")
+        local busy = false
+        -- một số kết quả API không kèm mã nguồn -> tải riêng theo slug
+        local function getSrc()
+            if src:gsub("%s", "") ~= "" then return src end
+            if not s.slug then return nil end
+            toast(T("se.fetching"), "info")
+            local ok, res = pcall(function() return HttpService:JSONDecode(httpGet(Config.Api .. tostring(s.slug))) end)
+            if ok and type(res) == "table" then
+                local c = res.script or res.result
+                if type(c) == "table" then c = c.script or (type(c.result) == "table" and c.result.script) end
+                if type(c) == "table" then c = c.script end
+                if type(c) == "string" and c:gsub("%s", "") ~= "" then src = c return src end
+            end
+            return nil
+        end
         local row = new("Frame", { Position = UDim2.fromOffset(tx, 70), Size = UDim2.new(1, -(tx + 12), 0, 32), BackgroundTransparency = 1, Parent = f })
         new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = row })
         ibtn(row, "play", "~tool.execute", { LayoutOrder = 1, IconSize = 14 }, function()
-            local ok, err = run(src)
-            if ok then toast(T("se.running", title), "ok") else toast(err, "err") end
+            if busy then return end
+            busy = true
+            local code = getSrc()
+            if not code then
+                toast(T("se.noscript"), "err", T("nt.execfail"))
+            else
+                local ok, err = run(code, title)
+                if ok then toast(title, "ok", T("nt.exec")) else toast(err, "err", T("nt.execfail")) end
+            end
+            busy = false
         end, true)
         ibtn(row, "edit", "", { LayoutOrder = 2, IconSize = 15 }, function()
-            Ed.newTab(title, src); showTab("Editor"); toast(T("se.opened"), "ok")
+            local code = getSrc()
+            if not code then toast(T("se.noscript"), "err") return end
+            Ed.newTab(title, code); showTab("Editor"); toast(T("se.opened"), "ok")
         end)
         ibtn(row, "copy", "", { LayoutOrder = 3, IconSize = 15 }, function()
-            if copy(src) then toast(T("se.copied"), "ok") else toast(T("ed.noclip"), "err") end
+            local code = getSrc()
+            if not code then toast(T("se.noscript"), "err") return end
+            if copy(code) then toast(T("se.copied"), "ok", T("nt.copied")) else toast(T("ed.noclip"), "err") end
         end)
         f.Visible = matches(f) and true or false
     end
@@ -1864,29 +2420,37 @@ do
         paint(false)
     end
 
+    toggleRow("~set.notif", "~set.notifdesc", Config.Toasts ~= false, function(v) Config.Toasts = v; saveSettings() end)
+
     section("~sec.appearance", "sparkle")
     do
-        local r = rowFrame(52)
-        label(r, "~set.glowcolor", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(0.4, 0, 1, 0), Font = F.GothamMedium })
+        local r = rowFrame(118)
+        label(r, "~set.glowcolor", { Position = UDim2.fromOffset(14, 10), Size = UDim2.new(1, -28, 0, 18), Font = F.GothamMedium })
         local cols = {
             Color3.fromRGB(240, 248, 255), -- trắng neon
             Color3.fromRGB(222, 32, 56),   -- đỏ đạm xe hơi
             Color3.fromRGB(0, 206, 158),   -- xanh ngọc bích
             Color3.fromRGB(255, 196, 40),  -- vàng gold
             Color3.fromRGB(136, 78, 248),  -- tím bóng đêm
+            Color3.fromRGB(64, 210, 255),  -- xanh băng
+            Color3.fromRGB(255, 92, 170),  -- hồng sakura
+            Color3.fromRGB(255, 132, 52),  -- cam hoàng hôn
+            Color3.fromRGB(170, 255, 70),  -- xanh chuối neon
+            Color3.fromRGB(84, 120, 255),  -- xanh hoàng gia
         }
+        local grid = new("Frame", { Position = UDim2.fromOffset(14, 40), Size = UDim2.new(1, -28, 0, 68), BackgroundTransparency = 1, Parent = r })
+        new("UIGridLayout", { CellSize = UDim2.fromOffset(30, 30), CellPadding = UDim2.fromOffset(10, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = grid })
         local sw = {}
         for i, col in ipairs(cols) do
-            local s = new("TextButton", {
-                Text = "", BackgroundColor3 = col, AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0.5),
-                Position = UDim2.new(1, -14 - (#cols - i) * 30, 0.5, 0), Size = UDim2.fromOffset(24, 24), Parent = r,
-            })
-            round(s, 12)
-            local st = stroke(s, WHITE, 2, 0.75)
-            sw[#sw + 1] = { st = st, col = col }
-            s.Activated:Connect(function() setAccent(col); toast(T("set.glowchanged"), "ok") end)
-            s.MouseEnter:Connect(function() tween(s, 0.12, { Size = UDim2.fromOffset(27, 27) }) end)
-            s.MouseLeave:Connect(function() tween(s, 0.12, { Size = UDim2.fromOffset(24, 24) }) end)
+            local cell = new("TextButton", { Text = "", BackgroundTransparency = 1, AutoButtonColor = false, LayoutOrder = i, Parent = grid })
+            local dot = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0), Size = UDim2.fromOffset(24, 24), BackgroundColor3 = col, Parent = cell })
+            round(dot, 12)
+            local st = stroke(dot, WHITE, 2, 0.75)
+            local sc = new("UIScale", { Parent = dot })
+            sw[#sw + 1] = { st = st, col = col, sc = sc }
+            cell.Activated:Connect(function() setAccent(col); toast(T("set.glowchanged"), "ok") end)
+            cell.MouseEnter:Connect(function() tween(sc, 0.12, { Scale = 1.15 }) end)
+            cell.MouseLeave:Connect(function() tween(sc, 0.12, { Scale = 1 }) end)
         end
         bindAccent(function(c)
             for _, e in ipairs(sw) do e.st.Transparency = (e.col == c) and 0 or 0.75 end
@@ -1934,6 +2498,22 @@ do
         end)
         ibtn(r, "power", "~btn.unload", { Size = bs, TextColor3 = C.red }, function()
             dialog({ title = T("dlg.unload"), msg = T("dlg.unloadmsg", Config.Name), okText = T("btn.unload"), onOk = function() gui:Destroy() end })
+        end)
+    end
+    do
+        local r = new("Frame", { Size = UDim2.new(1, -8, 0, 36), BackgroundTransparency = 1, LayoutOrder = nextOrder(), Parent = setScroll })
+        ibtn(r, "trash", "~btn.clearcache", { Size = UDim2.new(1, 0, 1, 0) }, function()
+            if not (canFS and listfiles and delfile) then toast(T("set.nocache"), "err") return end
+            local n = 0
+            pcall(function()
+                if isfolder(FOLDER .. "/img") then
+                    for _, f in ipairs(listfiles(FOLDER .. "/img")) do
+                        if pcall(delfile, f) then n = n + 1 end
+                    end
+                end
+            end)
+            if Ed.clearImgCache then Ed.clearImgCache() end
+            toast(T("set.cachecleared", n), "ok")
         end)
     end
     local footer = label(setScroll, "", {
