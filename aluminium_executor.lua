@@ -740,9 +740,36 @@ for _, v in ipairs(parentGui:GetChildren()) do
 end
 local gui = new("ScreenGui", {
     Name = "AluminiumExecutor", ResetOnSpawn = false, IgnoreGuiInset = true,
-    ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = parentGui,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 2147483647, Parent = parentGui,
 })
 uiK.gui = gui
+pcall(function() gui.OnTopOfCoreBlur = true end)
+
+-- Always-on-top: DisplayOrder is already the max value, so only a GUI added later with the
+-- same order could cover us. When one appears, re-parent once so we become the last sibling again.
+do
+    local pending = false
+    local function bringToFront()
+        if pending or not gui.Parent then return end
+        pending = true
+        task.delay(0.15, function()
+            pending = false
+            if not gui.Parent then return end
+            pcall(function() gui.DisplayOrder = 2147483647 end)
+            local par = gui.Parent
+            pcall(function() gui.Parent = nil; gui.Parent = par end)
+        end)
+    end
+    conns[#conns + 1] = parentGui.ChildAdded:Connect(function(ch)
+        if ch ~= gui and ch:IsA("LayerCollector") then
+            local ok, d = pcall(function() return ch.DisplayOrder end)
+            if ok and d >= gui.DisplayOrder then bringToFront() end
+        end
+    end)
+    conns[#conns + 1] = gui:GetPropertyChangedSignal("DisplayOrder"):Connect(function()
+        if gui.DisplayOrder ~= 2147483647 then gui.DisplayOrder = 2147483647 end
+    end)
+end
 gui.Destroying:Connect(function()
     for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
 end)
