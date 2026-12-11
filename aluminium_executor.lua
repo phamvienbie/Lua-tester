@@ -4,7 +4,7 @@
     - Brand-new compact loading screen (same size as the main window)
     - SVG icons (drawn from SVG path data, no assets needed)
     - Animations: window open/close, tab transitions, ripple, hover, toast, dialog
-    Tabs: Home | Editor (multiple script tabs, + button) | Search (ScriptBlox) | Settings
+    Tabs: Home | Editor (multiple script tabs, + button) | Console (live Roblox log) | Search (ScriptBlox) | Settings
 ]]
 
 -- ======================================================================
@@ -136,7 +136,7 @@ local STR = {
         ["con.placeholder"] = "Run Lua... e.g. print(1+1)", ["con.empty"] = "No output yet. Roblox logs and script output show up here live.",
         ["con.running"] = "> Running: %s", ["con.script"] = "script", ["con.done"] = "> Finished", ["con.copied"] = "Console log copied",
         ["tool.console"] = "Console", ["ed.pos"] = "Ln %d, Col %d",
-        ["se.fetching"] = "Fetching script...", ["se.noscript"] = "This script has no source available", ["con.bg"] = "> Running in background",
+        ["con.search"] = "Filter logs...", ["con.pause"] = "Pause", ["con.resume"] = "Resume", ["con.linecopied"] = "Line copied", ["se.fetching"] = "Fetching script...", ["se.noscript"] = "This script has no source available", ["con.bg"] = "> Running in background",
         ["set.footer"] = "%s %s  •  Data: %s", ["set.nofs"] = "no file storage", ["welcome"] = "Welcome, %s!",
     },
     vi = {
@@ -180,7 +180,7 @@ local STR = {
         ["con.placeholder"] = "Chạy Lua... vd: print(1+1)", ["con.empty"] = "Chưa có output. Log Roblox và kết quả script sẽ hiện ở đây theo thời gian thực.",
         ["con.running"] = "> Đang chạy: %s", ["con.script"] = "script", ["con.done"] = "> Hoàn tất", ["con.copied"] = "Đã copy log console",
         ["tool.console"] = "Console", ["ed.pos"] = "Dòng %d, Cột %d",
-        ["se.fetching"] = "Đang tải mã script...", ["se.noscript"] = "Script này không có mã nguồn", ["con.bg"] = "> Đang chạy nền",
+        ["con.search"] = "Lọc log...", ["con.pause"] = "Tạm dừng", ["con.resume"] = "Tiếp tục", ["con.linecopied"] = "Đã copy dòng log", ["se.fetching"] = "Đang tải mã script...", ["se.noscript"] = "Script này không có mã nguồn", ["con.bg"] = "> Đang chạy nền",
         ["set.footer"] = "%s %s  •  Dữ liệu: %s", ["set.nofs"] = "không lưu file", ["welcome"] = "Chào %s!",
     },
 }
@@ -1642,7 +1642,6 @@ do
     end, true)
     tbtn("undo", "", undo)
     tbtn("redo", "", redo)
-    tbtn("terminal", "~tool.console", function() showTab("Console") end)
     tbtn("trash", "~tool.clear", function() editor.Text = ""; toast(T("ed.cleared")) end)
     tbtn("copy", "~tool.copy", function()
         if copy(editor.Text) then toast(T("ed.copied"), "ok", T("nt.copied")) else toast(T("ed.noclip"), "err") end
@@ -1704,13 +1703,27 @@ do
     new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Parent = hdr })
 
     local logScroll = new("ScrollingFrame", {
-        Position = UDim2.fromOffset(8, 42), Size = UDim2.new(1, -16, 1, -42 - 42), BackgroundTransparency = 1, BorderSizePixel = 0,
+        Position = UDim2.fromOffset(8, 76), Size = UDim2.new(1, -16, 1, -76 - 42), BackgroundTransparency = 1, BorderSizePixel = 0,
         ScrollBarThickness = 3, ScrollBarImageColor3 = C.btnH, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
         ScrollingDirection = Enum.ScrollingDirection.Y, Parent = panel,
     })
     new("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder, Parent = logScroll })
+    local sBar = new("Frame", { Position = UDim2.fromOffset(8, 42), Size = UDim2.new(1, -16, 0, 28), BackgroundColor3 = C.bg, Parent = panel })
+    round(sBar, 9); stroke(sBar, WHITE, 1, 0.9)
+    Icon(sBar, "search", 14, C.sub, { Position = UDim2.fromOffset(8, 7) })
+    local qBox = new("TextBox", {
+        Position = UDim2.fromOffset(28, 0), Size = UDim2.new(1, -56, 1, 0), BackgroundTransparency = 1, Text = "",
+        PlaceholderText = T("con.search"), PlaceholderColor3 = C.sub, TextColor3 = C.text, Font = F.Code, TextSize = 12,
+        ClearTextOnFocus = false, TextXAlignment = XA.Left, Parent = sBar,
+    })
+    ph(qBox, "con.search")
+    local qClear = new("TextButton", {
+        AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(22, 22), BackgroundTransparency = 1,
+        Text = "", AutoButtonColor = false, Visible = false, Parent = sBar,
+    })
+    Icon(qClear, "x", 12, C.sub, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0) })
     local emptyLbl = label(panel, "~con.empty", {
-        Position = UDim2.fromOffset(20, 42), Size = UDim2.new(1, -40, 1, -42 - 42), TextSize = 11, TextColor3 = C.sub,
+        Position = UDim2.fromOffset(20, 76), Size = UDim2.new(1, -40, 1, -76 - 42), TextSize = 11, TextColor3 = C.sub,
         TextWrapped = true, TextXAlignment = XA.Center,
     })
 
@@ -1718,12 +1731,15 @@ do
     local logs, seqN, pending, vis = {}, 0, {}, {}
     local MAXLOG, MAXVIS = 500, 250
     local filter, stick, countsDirty = "all", true, false
+    local query, paused = "", false
     local counts = { warn = 0, error = 0 }
     local COL = {
         print = C.text, info = C.blue, warn = C.amber, error = C.red,
         exec = Color3.fromRGB(190, 160, 255), result = C.green,
     }
-    local function passes(k)
+    local function passes(e)
+        local k = e.k
+        if query ~= "" and not e.t:lower():find(query, 1, true) then return false end
         if filter == "all" then return true end
         if filter == "warn" then return k == "warn" end
         if filter == "error" then return k == "error" end
@@ -1732,33 +1748,47 @@ do
     local function fmtLine(e)
         local col = (e.k == "in") and Config.Accent or COL[e.k] or C.text
         return '<font color="#5C6070">' .. os.date("%H:%M:%S", e.ts) .. '</font>  <font color="' .. hexc(col) .. '">' .. esc(e.t) .. "</font>"
+            .. ((e.c or 1) > 1 and ('  <font color="#8A8FA3">x' .. e.c .. "</font>") or "")
     end
     local function makeLine(e)
-        local l = new("TextLabel", {
+        local l = new("TextButton", {
             LayoutOrder = e.n, Size = UDim2.new(1, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
-            RichText = true, TextWrapped = true, Font = F.Code, TextSize = 12, TextColor3 = C.text,
+            AutoButtonColor = false, RichText = true, TextWrapped = true, Font = F.Code, TextSize = 12, TextColor3 = C.text,
             TextXAlignment = XA.Left, TextYAlignment = Enum.TextYAlignment.Top, Text = fmtLine(e), Parent = logScroll,
         })
+        l.Activated:Connect(function()
+            if copy(e.t) then toast(T("con.linecopied"), "ok", T("nt.copied")) else toast(T("ed.noclip"), "err") end
+        end)
+        e.lbl = l
         vis[#vis + 1] = l
         if #vis > MAXVIS then table.remove(vis, 1):Destroy() end
     end
     local function rerender()
         for _, l in ipairs(vis) do l:Destroy() end
+        for _, e in ipairs(logs) do e.lbl = nil end
         vis, pending = {}, {}
         local list = {}
-        for _, e in ipairs(logs) do if passes(e.k) then list[#list + 1] = e end end
+        for _, e in ipairs(logs) do if passes(e) then list[#list + 1] = e end end
         for i = math.max(1, #list - MAXVIS + 1), #list do makeLine(list[i]) end
         emptyLbl.Visible = (#vis == 0)
     end
     local function push(k, text, ts)
         text = tostring(text)
         if #text > 1500 then text = text:sub(1, 1500) .. "…" end
+        local last = logs[#logs]
+        if last and last.t == text and last.k == k and (k == "print" or k == "warn" or k == "error" or k == "info") then
+            last.c = (last.c or 1) + 1
+            last.ts = ts or os.time()
+            if k == "warn" or k == "error" then counts[k] = counts[k] + 1; countsDirty = true end
+            if last.lbl then last.lbl.Text = fmtLine(last) end
+            return
+        end
         seqN = seqN + 1
-        local e = { k = k, t = text, ts = ts or os.time(), n = seqN }
+        local e = { k = k, t = text, ts = ts or os.time(), n = seqN, c = 1 }
         logs[#logs + 1] = e
         if #logs > MAXLOG then table.remove(logs, 1) end
         if k == "warn" or k == "error" then counts[k] = counts[k] + 1; countsDirty = true end
-        if passes(k) then
+        if not paused and passes(e) then
             pending[#pending + 1] = e
             if #pending > 600 then for _ = 1, 300 do table.remove(pending, 1) end end
         end
@@ -1812,7 +1842,7 @@ do
     hbtn("copy", 6, function()
         local out = {}
         for _, e in ipairs(logs) do
-            if passes(e.k) then out[#out + 1] = "[" .. os.date("%H:%M:%S", e.ts) .. "] " .. e.t end
+            if passes(e) then out[#out + 1] = "[" .. os.date("%H:%M:%S", e.ts) .. "] " .. e.t .. ((e.c or 1) > 1 and ("  x" .. e.c) or "") end
         end
         if copy(table.concat(out, "\n")) then toast(T("con.copied"), "ok", T("nt.copied")) else toast(T("ed.noclip"), "err") end
     end)
@@ -1828,6 +1858,32 @@ do
         if stick then scrollBottom() end
     end)
     bindAccent(paintAS)
+
+    local pauseB = new("TextButton", {
+        AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 0, 26), LayoutOrder = 8, AutoButtonColor = false,
+        Text = "", Font = F.GothamBold, TextSize = 11, BackgroundColor3 = C.btn, Parent = hdr,
+    })
+    round(pauseB, 13); pad(pauseB, 11, 0, 11, 0)
+    local function paintPause()
+        pauseB.Text = T(paused and "con.resume" or "con.pause")
+        pauseB.BackgroundColor3 = paused and C.amber or C.btn
+        pauseB.TextColor3 = paused and C.dark or C.sub
+    end
+    pauseB.Activated:Connect(function()
+        paused = not paused
+        paintPause()
+        if not paused then rerender() end
+    end)
+    reg(paintPause, pauseB)
+    paintPause()
+
+    qBox:GetPropertyChangedSignal("Text"):Connect(function()
+        query = qBox.Text:lower()
+        qClear.Visible = (query ~= "")
+        rerender()
+    end)
+    qClear.Activated:Connect(function() qBox.Text = "" end)
+
     logScroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(function() if stick then scrollBottom() end end)
 
     -- ----- nhận log Roblox (thay F9) -----
