@@ -699,21 +699,38 @@ end)
 -- ======================================================================
 -- LOADING  (compact panel, same size & position as the main window)
 -- ======================================================================
-local vp = workspace.CurrentCamera.ViewportSize
-local W = math.min(640, vp.X - 16)
-local H = math.min(390, vp.Y - 16)
+local vp = Vector2.new(0, 0)
+do
+    local t0 = os.clock()
+    repeat
+        local cam = workspace.CurrentCamera
+        if cam and cam.ViewportSize.X > 200 and cam.ViewportSize.Y > 150 then vp = cam.ViewportSize break end
+        task.wait()
+    until os.clock() - t0 > 3
+    if vp.X <= 200 or vp.Y <= 150 then
+        local a = gui.AbsoluteSize
+        vp = (a.X > 200 and a.Y > 150) and a or Vector2.new(800, 450)
+    end
+end
+local W = math.max(260, math.min(640, vp.X - 16))
+local H = math.max(200, math.min(390, vp.Y - 16))
 
 local setProgress, finishLoader
 do
     local loader = new("CanvasGroup", {
         Name = "Loader", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
-        Size = UDim2.fromOffset(W, H), BackgroundColor3 = WHITE, BorderSizePixel = 0,
+        Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, BorderSizePixel = 0,
         ZIndex = 1000, GroupTransparency = 1, Parent = gui,
     })
     new("UIScale", { Scale = Config.UIScale, Parent = loader })
     round(loader, 18)
-    gradient(loader, Color3.fromRGB(19, 19, 25), Color3.fromRGB(8, 8, 11), 115)
-    glow(loader, 2.2)
+    -- nền riêng (UIGradient KHÔNG được đặt trên CanvasGroup vì sẽ nhuộm đen cả nội dung)
+    local bgPanel = new("Frame", {
+        Name = "Bg", Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 0, Parent = loader,
+    })
+    round(bgPanel, 18)
+    gradient(bgPanel, Color3.fromRGB(19, 19, 25), Color3.fromRGB(8, 8, 11), 115)
+    glow(bgPanel, 2.2)
 
     -- soft halo + logo tile with running light border
     local halo = new("ImageLabel", {
@@ -808,7 +825,7 @@ do
         tween(tileScale, 0.4, { Scale = 1.25 })
         tween(loader, 0.4, { GroupTransparency = 1 })
         task.wait(0.4)
-        loader:Destroy()
+        if loader and loader.Parent then loader:Destroy() end
     end
 end
 local function step(p, text) setProgress(p, text); task.wait(0.16) end
