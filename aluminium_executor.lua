@@ -113,6 +113,7 @@ local STR = {
         ["err.noloadstring"] = "This executor does not support loadstring", ["err.syntax"] = "Syntax error: %s", ["err.runtime"] = "Error: %s",
         ["se.placeholder"] = "Search scripts (game name, hack...)", ["se.btn"] = "Search",
         ["chip.latest"] = "Latest", ["chip.trending"] = "Trending", ["chip.free"] = "Free", ["chip.verified"] = "Verified",
+        ["chip.top"] = "Most viewed", ["chip.nokey"] = "No key", ["chip.universal"] = "Universal", ["se.empty"] = "No scripts match your filters", ["se.head.top"] = "Most viewed",
         ["se.loading"] = "Loading from ScriptBlox...", ["se.results"] = 'Results for "%s"', ["se.head.trending"] = "Trending", ["se.head.latest"] = "Latest",
         ["se.info"] = "%s  •  page %d  •  %d scripts", ["se.fail"] = "Could not load data from the API", ["se.views"] = "%s views",
         ["se.untitled"] = "Untitled", ["se.more"] = "Load more scripts", ["se.running"] = "Running: %s", ["se.opened"] = "Opened in a new script tab", ["se.copied"] = "Script copied",
@@ -148,6 +149,7 @@ local STR = {
         ["err.noloadstring"] = "Executor không hỗ trợ loadstring", ["err.syntax"] = "Lỗi cú pháp: %s", ["err.runtime"] = "Lỗi: %s",
         ["se.placeholder"] = "Tìm script (tên game, hack...)", ["se.btn"] = "Tìm",
         ["chip.latest"] = "Mới nhất", ["chip.trending"] = "Trending", ["chip.free"] = "Free", ["chip.verified"] = "Verified",
+        ["chip.top"] = "Xem nhiều", ["chip.nokey"] = "Không key", ["chip.universal"] = "Universal", ["se.empty"] = "Không có script phù hợp bộ lọc", ["se.head.top"] = "Xem nhiều nhất",
         ["se.loading"] = "Đang tải từ ScriptBlox...", ["se.results"] = 'Kết quả "%s"', ["se.head.trending"] = "Trending", ["se.head.latest"] = "Mới nhất",
         ["se.info"] = "%s  •  trang %d  •  %d script", ["se.fail"] = "Không tải được dữ liệu từ API", ["se.views"] = "%s lượt xem",
         ["se.untitled"] = "Không tên", ["se.more"] = "Tải thêm script", ["se.running"] = "Đã chạy: %s", ["se.opened"] = "Đã mở trong mục script mới", ["se.copied"] = "Đã copy script",
@@ -1301,9 +1303,20 @@ do
         saveScripts()
     end)
 
+    -- tên mặc định: số nhỏ nhất chưa dùng (xóa "Script 2" -> tạo mới sẽ lại là "Script 2")
+    local function nextName()
+        local used = {}
+        for _, tb in ipairs(Tabs.list) do
+            local n = tostring(tb.name or ""):match("^Script (%d+)$")
+            if n then used[tonumber(n)] = true end
+        end
+        local n = 1
+        while used[n] do n = n + 1 end
+        return "Script " .. n
+    end
     local function newTab(name, text)
         Tabs.counter = Tabs.counter + 1
-        local t = { id = Tabs.counter, name = name or ("Script " .. Tabs.counter), text = text or "" }
+        local t = { id = Tabs.counter, name = name or nextName(), text = text or "" }
         table.insert(Tabs.list, t)
         switchTab(t.id)
         task.defer(function() tabScroll.CanvasPosition = Vector2.new(99999, 0) end)
@@ -1315,7 +1328,7 @@ do
         table.remove(Tabs.list, idx)
         if #Tabs.list == 0 then
             Tabs.counter = Tabs.counter + 1
-            table.insert(Tabs.list, { id = Tabs.counter, name = "Script " .. Tabs.counter, text = "" })
+            table.insert(Tabs.list, { id = Tabs.counter, name = nextName(), text = "" })
         end
         local nxt = Tabs.list[math.min(idx, #Tabs.list)]
         Tabs.active = nxt.id
@@ -1478,13 +1491,24 @@ do
     new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = resList })
     local more = button(resList, "~se.more", { Size = UDim2.new(1, -8, 0, 36), LayoutOrder = 1000000, Visible = false })
 
-    local state = { q = "", page = 1, loading = false, order = 0, src = "latest", fFree = false, fVer = false }
+    local state = { q = "", page = 1, loading = false, redo = false, order = 0, src = "latest", fFree = false, fVer = false, fNoKey = false, fUni = false }
+
+    local function matches(c)
+        return (not state.fFree or c:GetAttribute("free")) and (not state.fVer or c:GetAttribute("verified"))
+            and (not state.fNoKey or c:GetAttribute("nokey")) and (not state.fUni or c:GetAttribute("universal"))
+    end
+    local function checkEmpty()
+        if state.loading then return end
+        for _, c in ipairs(resList:GetChildren()) do
+            if c:IsA("Frame") and c.Visible then return end
+        end
+        setStatus(function() return T("se.empty") end)
+    end
     local function applyFilter()
         for _, c in ipairs(resList:GetChildren()) do
-            if c:IsA("Frame") then
-                c.Visible = (not state.fFree or c:GetAttribute("free")) and (not state.fVer or c:GetAttribute("verified"))
-            end
+            if c:IsA("Frame") then c.Visible = matches(c) and true or false end
         end
+        checkEmpty()
     end
     local function fmtViews(v)
         v = tonumber(v) or 0
@@ -1493,42 +1517,152 @@ do
         return tostring(v)
     end
 
+    -- ---------- ẢNH MINH HỌA (tải từ API -> lưu cache -> getcustomasset) ----------
+    local getAsset = getcustomasset or getsynasset
+    local IMG_DIR = FOLDER .. "/img"
+    local imgCache, imgActive = {}, 0
+    local function absUrl(pth)
+        if type(pth) ~= "string" or pth == "" then return nil end
+        if pth:sub(1, 4) == "http" then return pth end
+        if pth:sub(1, 2) == "//" then return "https:" .. pth end
+        return "https://scriptblox.com" .. (pth:sub(1, 1) == "/" and "" or "/") .. pth
+    end
+    local function hashStr(str)
+        local h = 5381
+        for i = 1, #str do h = (h * 33 + str:byte(i)) % 4294967296 end
+        return string.format("%08x", h)
+    end
+    local function sniff(body)
+        if body:sub(1, 4) == "\137PNG" then return "png" end
+        if body:sub(1, 2) == "\255\216" then return "jpg" end
+        return nil -- webp/gif... Roblox không hiển thị được
+    end
+    local function fetchImageRaw(url)
+        local path
+        for _, ext in ipairs({ "png", "jpg" }) do
+            local p = IMG_DIR .. "/" .. hashStr(url) .. "." .. ext
+            if isfile(p) then path = p break end
+        end
+        if not path then
+            if not isfolder(IMG_DIR) then makefolder(IMG_DIR) end
+            local body = httpGet(url)
+            if type(body) ~= "string" or #body < 100 then return nil end
+            local ext = sniff(body)
+            if not ext then return nil end
+            path = IMG_DIR .. "/" .. hashStr(url) .. "." .. ext
+            writefile(path, body)
+        end
+        return getAsset(path)
+    end
+    local function fetchImage(url)
+        if not url or not getAsset or not canFS then return nil end
+        local c = imgCache[url]
+        if c ~= nil then return c or nil end
+        local ok, r = pcall(fetchImageRaw, url)
+        imgCache[url] = (ok and r) or false
+        return imgCache[url] or nil
+    end
+    local function placeIconUrl(id)
+        id = tonumber(id)
+        if not id then return nil end
+        local ok, res = pcall(function()
+            return HttpService:JSONDecode(httpGet(("https://thumbnails.roblox.com/v1/places/gameicons?placeIds=%d&returnPolicy=PlaceHolder&size=256x256&format=Png&isCircular=false"):format(math.floor(id))))
+        end)
+        local d = ok and res and res.data and res.data[1]
+        return (d and d.state == "Completed" and d.imageUrl) or nil
+    end
+    local function loadCardImage(s, holder, pic, letter)
+        task.spawn(function()
+            while imgActive >= 3 do
+                task.wait(0.15)
+                if not holder.Parent then return end
+            end
+            imgActive = imgActive + 1
+            local urls = {}
+            local u1 = absUrl(s.image); if u1 then urls[#urls + 1] = u1 end
+            local u2 = absUrl(s.game and s.game.imageUrl); if u2 then urls[#urls + 1] = u2 end
+            local asset
+            for _, u in ipairs(urls) do
+                asset = fetchImage(u)
+                if asset then break end
+            end
+            if not asset and s.game and s.game.gameId then
+                asset = fetchImage(placeIconUrl(s.game.gameId))
+            end
+            imgActive = imgActive - 1
+            if asset and holder.Parent then
+                pic.Image = asset
+                tween(pic, 0.3, { ImageTransparency = 0 })
+                tween(letter, 0.3, { TextTransparency = 1 })
+            end
+        end)
+    end
+
+    -- ---------- CARD ----------
     local function addCard(s)
         state.order = state.order + 1
         local free = s.scriptType ~= "paid"
-        local f = new("Frame", { Size = UDim2.new(1, -8, 0, 74), BackgroundColor3 = C.el, LayoutOrder = state.order, Parent = resList })
+        local f = new("Frame", { Size = UDim2.new(1, -8, 0, 112), BackgroundColor3 = C.el, LayoutOrder = state.order, Parent = resList })
         round(f, 14); stroke(f)
         f:SetAttribute("free", free)
         f:SetAttribute("verified", s.verified and true or false)
+        f:SetAttribute("nokey", not s.key)
         local gname = (s.game and s.game.name) or "Universal"
-        local ic = new("Frame", { Position = UDim2.fromOffset(11, 13), Size = UDim2.fromOffset(48, 48), BackgroundColor3 = WHITE, Parent = f })
-        round(ic, 12)
-        gradient(ic, Color3.fromRGB(72, 72, 86), Color3.fromRGB(28, 28, 34), 135)
-        label(ic, string.upper(gname:sub(1, 1)), { Size = UDim2.new(1, 0, 1, 0), TextXAlignment = XA.Center, Font = F.GothamBlack, TextSize = 22 })
-        label(f, tostring(s.title or T("se.untitled")), { Position = UDim2.fromOffset(70, 9), Size = UDim2.new(1, -198, 0, 18), Font = F.GothamBold, TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd })
-        local vl = label(f, gname .. "  •  " .. T("se.views", fmtViews(s.views)), { Position = UDim2.fromOffset(70, 28), Size = UDim2.new(1, -198, 0, 14), TextSize = 11, TextColor3 = C.sub, TextTruncate = Enum.TextTruncate.AtEnd })
+        f:SetAttribute("universal", (s.isUniversal or not (s.game and s.game.name)) and true or false)
+
+        -- ảnh minh họa (placeholder chữ cái -> ảnh mờ dần hiện ra)
+        local holder = new("Frame", { Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(92, 92), BackgroundColor3 = WHITE, ClipsDescendants = true, Parent = f })
+        round(holder, 12)
+        gradient(holder, Color3.fromRGB(72, 72, 86), Color3.fromRGB(28, 28, 34), 135)
+        local letter = label(holder, string.upper(gname:sub(1, 1)), { Size = UDim2.new(1, 0, 1, 0), TextXAlignment = XA.Center, Font = F.GothamBlack, TextSize = 34 })
+        local pic = new("ImageLabel", {
+            Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Crop,
+            Image = "", ImageTransparency = 1, ZIndex = 2, Parent = holder,
+        })
+        loadCardImage(s, holder, pic, letter)
+
+        local tx = 114
+        label(f, tostring(s.title or T("se.untitled")), { Position = UDim2.fromOffset(tx, 10), Size = UDim2.new(1, -(tx + 12), 0, 18), Font = F.GothamBold, TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd })
+        local vl = label(f, gname .. "  •  " .. T("se.views", fmtViews(s.views)), { Position = UDim2.fromOffset(tx, 29), Size = UDim2.new(1, -(tx + 12), 0, 14), TextSize = 11, TextColor3 = C.sub, TextTruncate = Enum.TextTruncate.AtEnd })
         reg(function() vl.Text = gname .. "  •  " .. T("se.views", fmtViews(s.views)) end, vl)
         local tags = (free and ('<font color="' .. Ed.hexc(C.green) .. '">FREE</font>') or ('<font color="' .. Ed.hexc(C.red) .. '">PAID</font>'))
         if s.verified then tags = tags .. '   <font color="#8CC8FF">VERIFIED</font>' end
         if s.key then tags = tags .. '   <font color="#FFC878">KEY</font>' end
-        label(f, tags, { Position = UDim2.fromOffset(70, 47), Size = UDim2.new(1, -198, 0, 14), TextSize = 10, Font = F.GothamBold, RichText = true })
+        label(f, tags, { Position = UDim2.fromOffset(tx, 46), Size = UDim2.new(1, -(tx + 12), 0, 14), TextSize = 10, Font = F.GothamBold, RichText = true })
+
         local src = s.script or ""
         local title = tostring(s.title or "Script")
-        ibtn(f, "play", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -92, 0.5, 0), IconSize = 15 }, function()
+        local row = new("Frame", { Position = UDim2.fromOffset(tx, 70), Size = UDim2.new(1, -(tx + 12), 0, 32), BackgroundTransparency = 1, Parent = f })
+        new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder, Parent = row })
+        ibtn(row, "play", "~tool.execute", { LayoutOrder = 1, IconSize = 14 }, function()
             local ok, err = run(src)
             if ok then toast(T("se.running", title), "ok") else toast(err, "err") end
         end, true)
-        ibtn(f, "edit", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -52, 0.5, 0), IconSize = 15 }, function()
+        ibtn(row, "edit", "", { LayoutOrder = 2, IconSize = 15 }, function()
             Ed.newTab(title, src); showTab("Editor"); toast(T("se.opened"), "ok")
         end)
-        ibtn(f, "copy", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), IconSize = 15 }, function()
+        ibtn(row, "copy", "", { LayoutOrder = 3, IconSize = 15 }, function()
             if copy(src) then toast(T("se.copied"), "ok") else toast(T("ed.noclip"), "err") end
         end)
-        f.Visible = (not state.fFree or free) and (not state.fVer or (s.verified and true or false))
+        f.Visible = matches(f) and true or false
+    end
+
+    -- ---------- TẢI DỮ LIỆU ----------
+    local function extraParams()
+        local t = {}
+        if state.fFree then t[#t + 1] = "mode=free" end
+        if state.fVer then t[#t + 1] = "verified=1" end
+        if state.fNoKey then t[#t + 1] = "key=0" end
+        if state.fUni then t[#t + 1] = "universal=1" end
+        if state.src == "top" then t[#t + 1] = "sortBy=views&order=desc" end
+        return #t > 0 and ("&" .. table.concat(t, "&")) or ""
     end
 
     local function loadScripts(reset)
-        if state.loading then return end
+        if state.loading then
+            if reset then state.redo = true end
+            return
+        end
         state.loading = true
         if reset then
             state.page, state.order = 1, 0
@@ -1539,47 +1673,67 @@ do
         task.spawn(function()
             local url
             if state.q ~= "" then
-                url = ("%ssearch?q=%s&page=%d&max=20"):format(Config.Api, HttpService:UrlEncode(state.q), state.page)
+                url = ("%ssearch?q=%s&page=%d&max=20%s"):format(Config.Api, HttpService:UrlEncode(state.q), state.page, extraParams())
             elseif state.src == "trending" then
                 url = Config.Api .. "trending"
             else
-                url = ("%sfetch?page=%d&max=20"):format(Config.Api, state.page)
+                url = ("%sfetch?page=%d&max=20%s"):format(Config.Api, state.page, extraParams())
             end
             local ok, res = pcall(function() return HttpService:JSONDecode(httpGet(url)) end)
             local arr = ok and res and res.result and (res.result.scripts or res.result)
             if type(arr) == "table" and (res.result.scripts or #arr > 0) then
-                for _, s in ipairs(arr) do addCard(s) end
+                if state.src == "top" then
+                    table.sort(arr, function(x, y) return (tonumber(x.views) or 0) > (tonumber(y.views) or 0) end)
+                end
+                for _, sc in ipairs(arr) do addCard(sc) end
                 local q, srcName, pageNo, cnt = state.q, state.src, state.page, #arr
                 setStatus(function()
-                    local head = (q ~= "" and T("se.results", q)) or (srcName == "trending" and T("se.head.trending")) or T("se.head.latest")
+                    local head = (q ~= "" and T("se.results", q)) or (srcName == "trending" and T("se.head.trending")) or (srcName == "top" and T("se.head.top")) or T("se.head.latest")
                     return T("se.info", head, pageNo, cnt)
                 end)
-                more.Visible = (state.q ~= "" or state.src == "latest") and #arr >= 20
+                more.Visible = (state.q ~= "" or state.src ~= "trending") and #arr >= 20
             else
                 setStatus(function() return T("se.fail") end)
             end
             state.loading = false
+            if state.redo then
+                state.redo = false
+                loadScripts(true)
+            else
+                checkEmpty()
+            end
         end)
     end
     more.Activated:Connect(function() state.page = state.page + 1; loadScripts(false) end)
 
-    local setLatest, setTrend, setFree, setVer
+    local setLatest, setTrend, setTop, setFree, setVer, setNoKey, setUni
+    local function setSrc(src)
+        state.src = src
+        setLatest(src == "latest"); setTrend(src == "trending"); setTop(src == "top")
+    end
     local function doSearch() state.q = sBox.Text; loadScripts(true) end
     sBtn.Activated:Connect(doSearch)
     sBox.FocusLost:Connect(function(enter) if enter then doSearch() end end)
     setLatest = chip("zap", "chip.latest", function()
-        state.src = "latest"; state.q = ""; sBox.Text = ""
-        setLatest(true); setTrend(false); loadScripts(true)
+        state.q = ""; sBox.Text = ""; setSrc("latest"); loadScripts(true)
     end)
     setTrend = chip("flame", "chip.trending", function()
-        state.src = "trending"; state.q = ""; sBox.Text = ""
-        setLatest(false); setTrend(true); loadScripts(true)
+        state.q = ""; sBox.Text = ""; setSrc("trending"); loadScripts(true)
+    end)
+    setTop = chip("eye", "chip.top", function()
+        state.q = sBox.Text; setSrc("top"); loadScripts(true)
     end)
     setFree = chip("check", "chip.free", function()
-        state.fFree = not state.fFree; setFree(state.fFree); applyFilter()
+        state.fFree = not state.fFree; setFree(state.fFree); applyFilter(); loadScripts(true)
     end)
     setVer = chip("shield", "chip.verified", function()
-        state.fVer = not state.fVer; setVer(state.fVer); applyFilter()
+        state.fVer = not state.fVer; setVer(state.fVer); applyFilter(); loadScripts(true)
+    end)
+    setNoKey = chip("key", "chip.nokey", function()
+        state.fNoKey = not state.fNoKey; setNoKey(state.fNoKey); applyFilter(); loadScripts(true)
+    end)
+    setUni = chip("globe", "chip.universal", function()
+        state.fUni = not state.fUni; setUni(state.fUni); applyFilter(); loadScripts(true)
     end)
     setLatest(true)
     local searchLoaded = false
@@ -1715,8 +1869,11 @@ do
         local r = rowFrame(52)
         label(r, "~set.glowcolor", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(0.4, 0, 1, 0), Font = F.GothamMedium })
         local cols = {
-            Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 200, 255), Color3.fromRGB(190, 140, 255),
-            Color3.fromRGB(255, 120, 150), Color3.fromRGB(120, 255, 170), Color3.fromRGB(255, 200, 100),
+            Color3.fromRGB(240, 248, 255), -- trắng neon
+            Color3.fromRGB(222, 32, 56),   -- đỏ đạm xe hơi
+            Color3.fromRGB(0, 206, 158),   -- xanh ngọc bích
+            Color3.fromRGB(255, 196, 40),  -- vàng gold
+            Color3.fromRGB(136, 78, 248),  -- tím bóng đêm
         }
         local sw = {}
         for i, col in ipairs(cols) do
