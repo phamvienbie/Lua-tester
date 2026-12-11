@@ -28,8 +28,6 @@ local Config = {
     AutoSave     = true,
     Language     = "en",
     Toasts       = true,
-    ConsoleOpen  = true,
-    ConsoleH     = 140,
 }
 
 -- ======================================================================
@@ -68,7 +66,7 @@ local function writeJson(name, data)
     if canFS then pcall(writefile, FOLDER .. "/" .. name, HttpService:JSONEncode(data)) end
 end
 
-local SAVE_KEYS = { "GlowSpeed", "Transparency", "UIScale", "FontSize", "Highlight", "LineNumbers", "AutoSave", "Language", "Toasts", "ConsoleOpen", "ConsoleH" }
+local SAVE_KEYS = { "GlowSpeed", "Transparency", "UIScale", "FontSize", "Highlight", "LineNumbers", "AutoSave", "Language", "Toasts" }
 do
     local s = readJson("settings.json")
     if s then
@@ -100,7 +98,7 @@ local STR = {
     en = {
         ["ld.init"] = "Initializing interface", ["ld.home"] = "Loading home", ["ld.editor"] = "Preparing editor",
         ["ld.search"] = "Connecting script library", ["ld.settings"] = "Applying settings", ["ld.done"] = "Finishing up", ["ld.ready"] = "Ready",
-        ["tab.home"] = "Home", ["tab.editor"] = "Editor", ["tab.search"] = "Search", ["tab.settings"] = "Settings",
+        ["tab.home"] = "Home", ["tab.editor"] = "Editor", ["tab.console"] = "Console", ["tab.search"] = "Search", ["tab.settings"] = "Settings",
         ["home.keyleft"] = "KEY REMAINING", ["home.keyok"] = "Key valid", ["home.keyexp"] = "Key expired", ["home.expired"] = "Expired",
         ["home.expires"] = "Expires: %s", ["home.lifetime"] = "Lifetime", ["home.unlimited"] = "Unlimited",
         ["home.editor"] = "Editor", ["home.find"] = "Find scripts", ["home.rejoin"] = "Rejoin", ["home.playing"] = "NOW PLAYING",
@@ -144,7 +142,7 @@ local STR = {
     vi = {
         ["ld.init"] = "Đang khởi tạo giao diện", ["ld.home"] = "Đang tải trang chủ", ["ld.editor"] = "Đang chuẩn bị trình soạn thảo",
         ["ld.search"] = "Đang kết nối thư viện script", ["ld.settings"] = "Đang áp dụng cài đặt", ["ld.done"] = "Hoàn tất", ["ld.ready"] = "Sẵn sàng",
-        ["tab.home"] = "Home", ["tab.editor"] = "Editor", ["tab.search"] = "Tìm kiếm", ["tab.settings"] = "Cài đặt",
+        ["tab.home"] = "Home", ["tab.editor"] = "Editor", ["tab.console"] = "Console", ["tab.search"] = "Tìm kiếm", ["tab.settings"] = "Cài đặt",
         ["home.keyleft"] = "KEY CÒN LẠI", ["home.keyok"] = "Key hợp lệ", ["home.keyexp"] = "Key hết hạn", ["home.expired"] = "Đã hết hạn",
         ["home.expires"] = "Hết hạn: %s", ["home.lifetime"] = "Vĩnh viễn", ["home.unlimited"] = "Không giới hạn",
         ["home.editor"] = "Editor", ["home.find"] = "Tìm script", ["home.rejoin"] = "Rejoin", ["home.playing"] = "ĐANG CHƠI",
@@ -1103,7 +1101,8 @@ end
 -- ======================================================================
 local pages, tabCtl, currentTab, tabPos = {}, {}, nil, {}
 local onShow = {}
-local TAB_H, TAB_GAP, TAB_PAD = 54, 4, 6
+local TAB_GAP, TAB_PAD = 4, 6
+local TAB_H = math.clamp(math.floor((H - 63 - TAB_PAD * 2 - TAB_GAP * 4) / 5), 44, 54) -- 5 tab vừa khung
 local tabCount = 0
 
 local indicator = new("Frame", {
@@ -1141,8 +1140,8 @@ local function addTab(name, iconName, text)
         Position = UDim2.new(0, 4, 0, TAB_PAD + (tabCount - 1) * (TAB_H + TAB_GAP)), Size = UDim2.new(1, -8, 0, TAB_H),
         BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 2, Parent = sidebar,
     })
-    local ic, setIc = Icon(b, iconName, 22, C.sub, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 9) })
-    local tx = label(b, text, { Position = UDim2.fromOffset(0, 34), Size = UDim2.new(1, 0, 0, 14), TextXAlignment = XA.Center, TextSize = 10, Font = F.GothamMedium, TextColor3 = C.sub })
+    local ic, setIc = Icon(b, iconName, 22, C.sub, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 9 + math.floor((TAB_H - 54) / 2)) })
+    local tx = label(b, text, { Position = UDim2.fromOffset(0, 34 + (TAB_H - 54)), Size = UDim2.new(1, 0, 0, 14), TextXAlignment = XA.Center, TextSize = 10, Font = F.GothamMedium, TextColor3 = C.sub })
     local active = false
     tabCtl[name] = function(a)
         active = a
@@ -1160,6 +1159,7 @@ end
 
 local pHome   = addTab("Home", "home", "~tab.home")
 local pEditor = addTab("Editor", "code", "~tab.editor")
+local pConsole = addTab("Console", "terminal", "~tab.console")
 local pSearch = addTab("Search", "search", "~tab.search")
 local pSet    = addTab("Setting", "sliders", "~tab.settings")
 
@@ -1367,6 +1367,7 @@ do
     for w in ("and break do else elseif end false for function if in local nil not or repeat return then true until while continue"):gmatch("%a+") do KW[w] = true end
     for w in ("print warn error game workspace script task wait spawn delay pcall xpcall require getgenv getrenv getfenv setfenv Instance Vector2 Vector3 CFrame Color3 UDim UDim2 Enum math string table pairs ipairs next select tostring tonumber typeof type loadstring setmetatable getmetatable rawget rawset os tick time Players"):gmatch("%a+") do BI[w] = true end
     local function esc(s) s = s:gsub("&", "&amp;"); s = s:gsub("<", "&lt;"); s = s:gsub(">", "&gt;"); return s end
+    Ed.esc = esc
     local function highlight(src)
         local out, n, i = {}, #src, 1
         local function add(col, s)
@@ -1624,279 +1625,6 @@ do
 
     addBtn.Activated:Connect(function() newTab(); toast(T("ed.newtab"), "ok") end)
 
-    -- ==================================================================
-    -- CONSOLE: Output + Input + log Roblox (không cần mở F9)
-    -- ==================================================================
-    local Con = {}
-    do
-        local LogService = game:GetService("LogService")
-        local pageH = H - 63
-        local MINH = 124
-        local MAXH = math.max(MINH, pageH - 94 - 90)
-        Config.ConsoleH = math.clamp(tonumber(Config.ConsoleH) or 140, MINH, MAXH)
-
-        local panel = new("Frame", {
-            Name = "Console", AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -54), Size = UDim2.new(1, 0, 0, 0),
-            BackgroundColor3 = Color3.fromRGB(11, 11, 15), ClipsDescendants = true, Visible = false, Parent = pEditor,
-        })
-        round(panel, 14); stroke(panel, WHITE, 1, 0.88)
-
-        -- tay nắm kéo đổi chiều cao
-        local grab = new("TextButton", { Size = UDim2.new(1, 0, 0, 14), BackgroundTransparency = 1, Text = "", Parent = panel })
-        local pillG = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 7), Size = UDim2.fromOffset(34, 4), BackgroundColor3 = C.btnH, BorderSizePixel = 0, Parent = grab })
-        round(pillG, 2)
-
-        local hdr = new("ScrollingFrame", {
-            Position = UDim2.fromOffset(8, 14), Size = UDim2.new(1, -16, 0, 28), BackgroundTransparency = 1, BorderSizePixel = 0,
-            ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X,
-            ScrollingDirection = Enum.ScrollingDirection.X, Parent = panel,
-        })
-        new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Parent = hdr })
-        local ttl = new("Frame", { Size = UDim2.fromOffset(76, 24), BackgroundTransparency = 1, LayoutOrder = 0, Parent = hdr })
-        Icon(ttl, "terminal", 14, Config.Accent, { Position = UDim2.fromOffset(0, 5) })
-        label(ttl, "~con.title", { Position = UDim2.fromOffset(20, 0), Size = UDim2.new(1, -20, 1, 0), Font = F.GothamBold, TextSize = 12 })
-
-        local logScroll = new("ScrollingFrame", {
-            Position = UDim2.fromOffset(8, 44), Size = UDim2.new(1, -16, 1, -44 - 40), BackgroundTransparency = 1, BorderSizePixel = 0,
-            ScrollBarThickness = 3, ScrollBarImageColor3 = C.btnH, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-            ScrollingDirection = Enum.ScrollingDirection.Y, Parent = panel,
-        })
-        new("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder, Parent = logScroll })
-        local emptyLbl = label(panel, "~con.empty", {
-            Position = UDim2.fromOffset(16, 44), Size = UDim2.new(1, -32, 1, -44 - 40), TextSize = 11, TextColor3 = C.sub,
-            TextWrapped = true, TextXAlignment = XA.Center,
-        })
-
-        -- ----- dữ liệu log -----
-        local logs, seqN, pending, vis = {}, 0, {}, {}
-        local MAXLOG, MAXVIS = 500, 250
-        local filter, stick, countsDirty = "all", true, false
-        local counts = { warn = 0, error = 0 }
-        local COL = {
-            print = C.text, info = C.blue, warn = C.amber, error = C.red,
-            exec = Color3.fromRGB(190, 160, 255), result = C.green,
-        }
-        local function passes(k)
-            if filter == "all" then return true end
-            if filter == "warn" then return k == "warn" end
-            if filter == "error" then return k == "error" end
-            return k ~= "warn" and k ~= "error"
-        end
-        local function fmtLine(e)
-            local col = (e.k == "in") and Config.Accent or COL[e.k] or C.text
-            return '<font color="#5C6070">' .. os.date("%H:%M:%S", e.ts) .. '</font>  <font color="' .. hexc(col) .. '">' .. esc(e.t) .. "</font>"
-        end
-        local function makeLine(e)
-            local l = new("TextLabel", {
-                LayoutOrder = e.n, Size = UDim2.new(1, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
-                RichText = true, TextWrapped = true, Font = F.Code, TextSize = 12, TextColor3 = C.text,
-                TextXAlignment = XA.Left, TextYAlignment = Enum.TextYAlignment.Top, Text = fmtLine(e), Parent = logScroll,
-            })
-            vis[#vis + 1] = l
-            if #vis > MAXVIS then table.remove(vis, 1):Destroy() end
-        end
-        local function rerender()
-            for _, l in ipairs(vis) do l:Destroy() end
-            vis, pending = {}, {}
-            local list = {}
-            for _, e in ipairs(logs) do if passes(e.k) then list[#list + 1] = e end end
-            for i = math.max(1, #list - MAXVIS + 1), #list do makeLine(list[i]) end
-            emptyLbl.Visible = (#vis == 0)
-        end
-        local function push(k, text, ts)
-            text = tostring(text)
-            if #text > 1500 then text = text:sub(1, 1500) .. "…" end
-            seqN = seqN + 1
-            local e = { k = k, t = text, ts = ts or os.time(), n = seqN }
-            logs[#logs + 1] = e
-            if #logs > MAXLOG then table.remove(logs, 1) end
-            if k == "warn" or k == "error" then counts[k] = counts[k] + 1; countsDirty = true end
-            if passes(k) then
-                pending[#pending + 1] = e
-                if #pending > 600 then for _ = 1, 300 do table.remove(pending, 1) end end
-            end
-        end
-        logHook = function(k, t) push(k, t) end
-        Ed.log = push
-
-        -- ----- bộ lọc -----
-        local pills = {}
-        local setFilter
-        local function pillText(key, n)
-            return T(key) .. ((n and n > 0) and ("  " .. (n > 99 and "99+" or tostring(n))) or "")
-        end
-        local function refreshPills()
-            for id, p in pairs(pills) do
-                local on = (id == filter)
-                p.b.Text = pillText(p.key, p.cnt and counts[p.cnt] or nil)
-                p.b.BackgroundColor3 = on and Config.Accent or C.btn
-                p.b.TextColor3 = on and C.dark or C.sub
-            end
-        end
-        local function mkPill(id, key, cnt, order)
-            local b = new("TextButton", {
-                AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 0, 24), LayoutOrder = order, AutoButtonColor = false,
-                Text = "", Font = F.GothamBold, TextSize = 10, BackgroundColor3 = C.btn, Parent = hdr,
-            })
-            round(b, 12); pad(b, 10, 0, 10, 0)
-            b.Activated:Connect(function() setFilter(id) end)
-            pills[id] = { b = b, key = key, cnt = cnt }
-        end
-        setFilter = function(id)
-            filter = id
-            refreshPills()
-            rerender()
-        end
-        mkPill("all", "con.f.all", nil, 1)
-        mkPill("print", "con.f.out", nil, 2)
-        mkPill("warn", "con.f.warn", "warn", 3)
-        mkPill("error", "con.f.err", "error", 4)
-        reg(refreshPills, panel)
-        bindAccent(refreshPills)
-
-        local function hbtn(icon, order, cb)
-            return ibtn(hdr, icon, "", { Size = UDim2.fromOffset(26, 26), IconSize = 13, LayoutOrder = order }, cb)
-        end
-        hbtn("trash", 5, function()
-            logs, pending = {}, {}
-            counts.warn, counts.error = 0, 0
-            refreshPills(); rerender()
-        end)
-        hbtn("copy", 6, function()
-            local out = {}
-            for _, e in ipairs(logs) do
-                if passes(e.k) then out[#out + 1] = "[" .. os.date("%H:%M:%S", e.ts) .. "] " .. e.t end
-            end
-            if copy(table.concat(out, "\n")) then toast(T("con.copied"), "ok", T("nt.copied")) else toast(T("ed.noclip"), "err") end
-        end)
-        local function scrollBottom()
-            logScroll.CanvasPosition = Vector2.new(0, math.max(0, logScroll.AbsoluteCanvasSize.Y - logScroll.AbsoluteWindowSize.Y))
-        end
-        local asIc
-        local function paintAS() if asIc then asIc(stick and Config.Accent or C.sub, 0.15) end end
-        local _
-        _, asIc = hbtn("down", 7, function()
-            stick = not stick
-            paintAS()
-            if stick then scrollBottom() end
-        end)
-        bindAccent(paintAS)
-        hbtn("x", 8, function() Con.setOpen(false) end)
-        logScroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(function() if stick then scrollBottom() end end)
-
-        -- ----- nhận log Roblox (thay F9) -----
-        local MT = Enum.MessageType
-        local function mapType(mt)
-            if mt == MT.MessageWarning then return "warn" end
-            if mt == MT.MessageError then return "error" end
-            if mt == MT.MessageInfo then return "info" end
-            return "print"
-        end
-        pcall(function()
-            local h = LogService:GetLogHistory()
-            for i = math.max(1, #h - 79), #h do push(mapType(h[i].messageType), h[i].message, h[i].timestamp) end
-        end)
-        gbind(LogService.MessageOut, function(msg, mt) push(mapType(mt), msg) end)
-        gbind(RunService.Heartbeat, function()
-            if #pending == 0 and not countsDirty then return end
-            if not panel.Visible then pending = {} return end
-            for _ = 1, math.min(#pending, 30) do makeLine(table.remove(pending, 1)) end
-            emptyLbl.Visible = (#vis == 0)
-            if countsDirty then countsDirty = false; refreshPills() end
-        end)
-
-        -- ----- ô nhập lệnh -----
-        local inBar = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -6), Size = UDim2.new(1, -16, 0, 30), BackgroundColor3 = C.bg, Parent = panel })
-        round(inBar, 10); stroke(inBar, WHITE, 1, 0.9)
-        label(inBar, ">", { Position = UDim2.fromOffset(10, 0), Size = UDim2.fromOffset(12, 30), Font = F.GothamBold, TextSize = 14, TextColor3 = Config.Accent })
-        local inBox = new("TextBox", {
-            Position = UDim2.fromOffset(24, 0), Size = UDim2.new(1, -24 - 92, 1, 0), BackgroundTransparency = 1, Text = "",
-            PlaceholderText = T("con.placeholder"), PlaceholderColor3 = C.sub, TextColor3 = C.text, Font = F.Code, TextSize = 12,
-            ClearTextOnFocus = false, TextXAlignment = XA.Left, Parent = inBar,
-        })
-        ph(inBox, "con.placeholder")
-        local ibHist, ibIdx = {}, 0
-        local function runInput(src)
-            push("in", "> " .. src)
-            if not loadstring then push("error", T("err.noloadstring")) return end
-            local f = loadstring("return " .. src)
-            local isExpr = f ~= nil
-            if not f then
-                local err
-                f, err = loadstring(src)
-                if not f then push("error", T("err.syntax", tostring(err))) return end
-            end
-            task.spawn(function()
-                local res = table.pack(pcall(f))
-                if not res[1] then
-                    push("error", tostring(res[2]))
-                elseif isExpr and res.n > 1 then
-                    local o = {}
-                    for i = 2, res.n do o[#o + 1] = tostring(res[i]) end
-                    push("result", "= " .. table.concat(o, "   "))
-                end
-            end)
-        end
-        local function submit()
-            local src = inBox.Text:gsub("^%s+", ""):gsub("%s+$", "")
-            if src == "" then return end
-            inBox.Text = ""
-            ibHist[#ibHist + 1] = src
-            if #ibHist > 50 then table.remove(ibHist, 1) end
-            ibIdx = 0
-            runInput(src)
-            task.defer(function() inBox:CaptureFocus() end)
-        end
-        local function histStep(d)
-            if #ibHist == 0 then return end
-            ibIdx = math.clamp(ibIdx + d, 0, #ibHist)
-            inBox.Text = (ibIdx == 0) and "" or ibHist[#ibHist - ibIdx + 1]
-        end
-        ibtn(inBar, "up", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -62, 0.5, 0), Size = UDim2.fromOffset(24, 24), IconSize = 12 }, function() histStep(1) end)
-        ibtn(inBar, "down", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -34, 0.5, 0), Size = UDim2.fromOffset(24, 24), IconSize = 12 }, function() histStep(-1) end)
-        ibtn(inBar, "send", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(26, 24), IconSize = 12 }, submit, true)
-        inBox.FocusLost:Connect(function(enter) if enter then submit() end end)
-
-        -- ----- kéo đổi chiều cao -----
-        local drag = { on = false, y = 0, h = 0 }
-        local function isPtr(i) return i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch end
-        grab.InputBegan:Connect(function(i)
-            if isPtr(i) then drag.on, drag.y, drag.h = true, i.Position.Y, Config.ConsoleH end
-        end)
-        gbind(UIS.InputChanged, function(i)
-            if drag.on and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-                local k = (uiK.rs and uiK.rs.Scale) or 1
-                local h = math.clamp(drag.h - (i.Position.Y - drag.y) / k, MINH, MAXH)
-                Config.ConsoleH = h
-                panel.Size = UDim2.new(1, 0, 0, h)
-                edWrap.Size = UDim2.new(1, 0, 1, -94 - (h + 8))
-            end
-        end)
-        gbind(UIS.InputEnded, function(i)
-            if drag.on and isPtr(i) then drag.on = false; saveSettings() end
-        end)
-
-        -- ----- bật / tắt -----
-        function Con.setOpen(v, instant)
-            Config.ConsoleOpen = v
-            local ch = Config.ConsoleH
-            local t = instant and 0 or 0.25
-            if v then
-                panel.Visible = true
-                refreshPills(); rerender()
-            end
-            tween(edWrap, t, { Size = UDim2.new(1, 0, 1, -94 - (v and (ch + 8) or 0)) }, Enum.EasingStyle.Quint)
-            tween(panel, t, { Size = UDim2.new(1, 0, 0, v and ch or 0) }, Enum.EasingStyle.Quint)
-            if not v then
-                task.delay(t, function() if not Config.ConsoleOpen then panel.Visible = false end end)
-            end
-            if not instant then saveSettings() end
-            if Con.onToggle then Con.onToggle(v) end
-        end
-        paintAS()
-        refreshPills()
-    end
-
     -- thanh công cụ
     local tool = new("ScrollingFrame", {
         Position = UDim2.new(0, 0, 1, -34), Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, BorderSizePixel = 0,
@@ -1914,9 +1642,7 @@ do
     end, true)
     tbtn("undo", "", undo)
     tbtn("redo", "", redo)
-    local conBtn, conIc = tbtn("terminal", "~tool.console", function() Con.setOpen(not Config.ConsoleOpen) end)
-    function Con.onToggle(v) conIc(v and Config.Accent or C.text, 0.15) end
-    bindAccent(function() Con.onToggle(Config.ConsoleOpen) end)
+    tbtn("terminal", "~tool.console", function() showTab("Console") end)
     tbtn("trash", "~tool.clear", function() editor.Text = ""; toast(T("ed.cleared")) end)
     tbtn("copy", "~tool.copy", function()
         if copy(editor.Text) then toast(T("ed.copied"), "ok", T("nt.copied")) else toast(T("ed.noclip"), "err") end
@@ -1940,7 +1666,6 @@ do
     end)
 
     -- API chia sẻ
-    Con.setOpen(Config.ConsoleOpen, true)
     updatePos()
     Ed.newTab = newTab
     Ed.switchTab = switchTab
@@ -1959,6 +1684,230 @@ do
         edScroll.Position = UDim2.fromOffset(Config.LineNumbers and 38 or 0, 0)
         edScroll.Size = UDim2.new(1, Config.LineNumbers and -38 or 0, 1, 0)
     end
+end
+
+-- ======================================================================
+-- CONSOLE (tab riêng): Output + Input + log Roblox (không cần mở F9)
+-- ======================================================================
+do
+    local hexc, esc = Ed.hexc, Ed.esc
+    local LogService = game:GetService("LogService")
+
+    local panel = new("Frame", { Name = "Console", Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = Color3.fromRGB(11, 11, 15), Parent = pConsole })
+    round(panel, 14); stroke(panel, WHITE, 1, 0.88)
+
+    local hdr = new("ScrollingFrame", {
+        Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 30), BackgroundTransparency = 1, BorderSizePixel = 0,
+        ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X,
+        ScrollingDirection = Enum.ScrollingDirection.X, Parent = panel,
+    })
+    new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder, Parent = hdr })
+
+    local logScroll = new("ScrollingFrame", {
+        Position = UDim2.fromOffset(8, 42), Size = UDim2.new(1, -16, 1, -42 - 42), BackgroundTransparency = 1, BorderSizePixel = 0,
+        ScrollBarThickness = 3, ScrollBarImageColor3 = C.btnH, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+        ScrollingDirection = Enum.ScrollingDirection.Y, Parent = panel,
+    })
+    new("UIListLayout", { Padding = UDim.new(0, 1), SortOrder = Enum.SortOrder.LayoutOrder, Parent = logScroll })
+    local emptyLbl = label(panel, "~con.empty", {
+        Position = UDim2.fromOffset(20, 42), Size = UDim2.new(1, -40, 1, -42 - 42), TextSize = 11, TextColor3 = C.sub,
+        TextWrapped = true, TextXAlignment = XA.Center,
+    })
+
+    -- ----- dữ liệu log -----
+    local logs, seqN, pending, vis = {}, 0, {}, {}
+    local MAXLOG, MAXVIS = 500, 250
+    local filter, stick, countsDirty = "all", true, false
+    local counts = { warn = 0, error = 0 }
+    local COL = {
+        print = C.text, info = C.blue, warn = C.amber, error = C.red,
+        exec = Color3.fromRGB(190, 160, 255), result = C.green,
+    }
+    local function passes(k)
+        if filter == "all" then return true end
+        if filter == "warn" then return k == "warn" end
+        if filter == "error" then return k == "error" end
+        return k ~= "warn" and k ~= "error"
+    end
+    local function fmtLine(e)
+        local col = (e.k == "in") and Config.Accent or COL[e.k] or C.text
+        return '<font color="#5C6070">' .. os.date("%H:%M:%S", e.ts) .. '</font>  <font color="' .. hexc(col) .. '">' .. esc(e.t) .. "</font>"
+    end
+    local function makeLine(e)
+        local l = new("TextLabel", {
+            LayoutOrder = e.n, Size = UDim2.new(1, -4, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+            RichText = true, TextWrapped = true, Font = F.Code, TextSize = 12, TextColor3 = C.text,
+            TextXAlignment = XA.Left, TextYAlignment = Enum.TextYAlignment.Top, Text = fmtLine(e), Parent = logScroll,
+        })
+        vis[#vis + 1] = l
+        if #vis > MAXVIS then table.remove(vis, 1):Destroy() end
+    end
+    local function rerender()
+        for _, l in ipairs(vis) do l:Destroy() end
+        vis, pending = {}, {}
+        local list = {}
+        for _, e in ipairs(logs) do if passes(e.k) then list[#list + 1] = e end end
+        for i = math.max(1, #list - MAXVIS + 1), #list do makeLine(list[i]) end
+        emptyLbl.Visible = (#vis == 0)
+    end
+    local function push(k, text, ts)
+        text = tostring(text)
+        if #text > 1500 then text = text:sub(1, 1500) .. "…" end
+        seqN = seqN + 1
+        local e = { k = k, t = text, ts = ts or os.time(), n = seqN }
+        logs[#logs + 1] = e
+        if #logs > MAXLOG then table.remove(logs, 1) end
+        if k == "warn" or k == "error" then counts[k] = counts[k] + 1; countsDirty = true end
+        if passes(k) then
+            pending[#pending + 1] = e
+            if #pending > 600 then for _ = 1, 300 do table.remove(pending, 1) end end
+        end
+    end
+    logHook = function(k, t) push(k, t) end
+    Ed.log = push
+
+    -- ----- bộ lọc -----
+    local pills = {}
+    local setFilter
+    local function pillText(key, n)
+        return T(key) .. ((n and n > 0) and ("  " .. (n > 99 and "99+" or tostring(n))) or "")
+    end
+    local function refreshPills()
+        for id, p in pairs(pills) do
+            local on = (id == filter)
+            p.b.Text = pillText(p.key, p.cnt and counts[p.cnt] or nil)
+            p.b.BackgroundColor3 = on and Config.Accent or C.btn
+            p.b.TextColor3 = on and C.dark or C.sub
+        end
+    end
+    local function mkPill(id, key, cnt, order)
+        local b = new("TextButton", {
+            AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 0, 26), LayoutOrder = order, AutoButtonColor = false,
+            Text = "", Font = F.GothamBold, TextSize = 11, BackgroundColor3 = C.btn, Parent = hdr,
+        })
+        round(b, 13); pad(b, 11, 0, 11, 0)
+        b.Activated:Connect(function() setFilter(id) end)
+        pills[id] = { b = b, key = key, cnt = cnt }
+    end
+    setFilter = function(id)
+        filter = id
+        refreshPills()
+        rerender()
+    end
+    mkPill("all", "con.f.all", nil, 1)
+    mkPill("print", "con.f.out", nil, 2)
+    mkPill("warn", "con.f.warn", "warn", 3)
+    mkPill("error", "con.f.err", "error", 4)
+    reg(refreshPills, panel)
+    bindAccent(refreshPills)
+
+    local function hbtn(icon, order, cb)
+        return ibtn(hdr, icon, "", { Size = UDim2.fromOffset(28, 28), IconSize = 14, LayoutOrder = order }, cb)
+    end
+    hbtn("trash", 5, function()
+        logs, pending = {}, {}
+        counts.warn, counts.error = 0, 0
+        refreshPills(); rerender()
+    end)
+    hbtn("copy", 6, function()
+        local out = {}
+        for _, e in ipairs(logs) do
+            if passes(e.k) then out[#out + 1] = "[" .. os.date("%H:%M:%S", e.ts) .. "] " .. e.t end
+        end
+        if copy(table.concat(out, "\n")) then toast(T("con.copied"), "ok", T("nt.copied")) else toast(T("ed.noclip"), "err") end
+    end)
+    local function scrollBottom()
+        logScroll.CanvasPosition = Vector2.new(0, math.max(0, logScroll.AbsoluteCanvasSize.Y - logScroll.AbsoluteWindowSize.Y))
+    end
+    local asIc
+    local function paintAS() if asIc then asIc(stick and Config.Accent or C.sub, 0.15) end end
+    local _
+    _, asIc = hbtn("down", 7, function()
+        stick = not stick
+        paintAS()
+        if stick then scrollBottom() end
+    end)
+    bindAccent(paintAS)
+    logScroll:GetPropertyChangedSignal("AbsoluteCanvasSize"):Connect(function() if stick then scrollBottom() end end)
+
+    -- ----- nhận log Roblox (thay F9) -----
+    local MT = Enum.MessageType
+    local function mapType(mt)
+        if mt == MT.MessageWarning then return "warn" end
+        if mt == MT.MessageError then return "error" end
+        if mt == MT.MessageInfo then return "info" end
+        return "print"
+    end
+    pcall(function()
+        local h = LogService:GetLogHistory()
+        for i = math.max(1, #h - 79), #h do push(mapType(h[i].messageType), h[i].message, h[i].timestamp) end
+    end)
+    gbind(LogService.MessageOut, function(msg, mt) push(mapType(mt), msg) end)
+    gbind(RunService.Heartbeat, function()
+        if #pending == 0 and not countsDirty then return end
+        if not pConsole.Visible then pending = {} return end
+        for _ = 1, math.min(#pending, 30) do makeLine(table.remove(pending, 1)) end
+        emptyLbl.Visible = (#vis == 0)
+        if countsDirty then countsDirty = false; refreshPills() end
+    end)
+
+    -- ----- ô nhập lệnh -----
+    local inBar = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -8), Size = UDim2.new(1, -16, 0, 32), BackgroundColor3 = C.bg, Parent = panel })
+    round(inBar, 10); stroke(inBar, WHITE, 1, 0.9)
+    label(inBar, ">", { Position = UDim2.fromOffset(10, 0), Size = UDim2.fromOffset(12, 32), Font = F.GothamBold, TextSize = 14, TextColor3 = Config.Accent })
+    local inBox = new("TextBox", {
+        Position = UDim2.fromOffset(24, 0), Size = UDim2.new(1, -24 - 96, 1, 0), BackgroundTransparency = 1, Text = "",
+        PlaceholderText = T("con.placeholder"), PlaceholderColor3 = C.sub, TextColor3 = C.text, Font = F.Code, TextSize = 12,
+        ClearTextOnFocus = false, TextXAlignment = XA.Left, Parent = inBar,
+    })
+    ph(inBox, "con.placeholder")
+    local ibHist, ibIdx = {}, 0
+    local function runInput(src)
+        push("in", "> " .. src)
+        if not loadstring then push("error", T("err.noloadstring")) return end
+        local f = loadstring("return " .. src)
+        local isExpr = f ~= nil
+        if not f then
+            local err
+            f, err = loadstring(src)
+            if not f then push("error", T("err.syntax", tostring(err))) return end
+        end
+        task.spawn(function()
+            local res = table.pack(pcall(f))
+            if not res[1] then
+                push("error", tostring(res[2]))
+            elseif isExpr and res.n > 1 then
+                local o = {}
+                for i = 2, res.n do o[#o + 1] = tostring(res[i]) end
+                push("result", "= " .. table.concat(o, "   "))
+            end
+        end)
+    end
+    local function submit()
+        local src = inBox.Text:gsub("^%s+", ""):gsub("%s+$", "")
+        if src == "" then return end
+        inBox.Text = ""
+        ibHist[#ibHist + 1] = src
+        if #ibHist > 50 then table.remove(ibHist, 1) end
+        ibIdx = 0
+        runInput(src)
+        task.defer(function() inBox:CaptureFocus() end)
+    end
+    local function histStep(d)
+        if #ibHist == 0 then return end
+        ibIdx = math.clamp(ibIdx + d, 0, #ibHist)
+        inBox.Text = (ibIdx == 0) and "" or ibHist[#ibHist - ibIdx + 1]
+    end
+    ibtn(inBar, "up", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -64, 0.5, 0), Size = UDim2.fromOffset(26, 26), IconSize = 13 }, function() histStep(1) end)
+    ibtn(inBar, "down", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -34, 0.5, 0), Size = UDim2.fromOffset(26, 26), IconSize = 13 }, function() histStep(-1) end)
+    ibtn(inBar, "send", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -4, 0.5, 0), Size = UDim2.fromOffset(28, 26), IconSize = 13 }, submit, true)
+    inBox.FocusLost:Connect(function(enter) if enter then submit() end end)
+
+    onShow.Console = function()
+        refreshPills(); rerender()
+    end
+    paintAS()
+    refreshPills()
 end
 
 -- ======================================================================
