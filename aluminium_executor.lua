@@ -1,10 +1,10 @@
 --[[
-    Roblox Aluminium Executor  v3.0  (Mobile UI)
-    - Loading toàn màn hình (vòng sáng + logo + thanh tiến trình)
-    - Icon SVG (vẽ trực tiếp từ path SVG bằng UI vector, không cần asset)
-    - Bố cục mới: Top bar / Sidebar có indicator trượt / Content
-    - Animation: mở-đóng cửa sổ, chuyển tab, ripple, hover, toast, dialog
-    Tabs: Home | Editor (nhiều mục script, nút +) | Tìm kiếm (ScriptBlox) | Setting
+    Roblox Aluminium Executor  v3.1  (Mobile UI)
+    - Full English UI with in-app language switch (English / Tiếng Việt) in Settings
+    - Brand-new compact loading screen (same size as the main window)
+    - SVG icons (drawn from SVG path data, no assets needed)
+    - Animations: window open/close, tab transitions, ripple, hover, toast, dialog
+    Tabs: Home | Editor (multiple script tabs, + button) | Search (ScriptBlox) | Settings
 ]]
 
 -- ======================================================================
@@ -12,7 +12,7 @@
 -- ======================================================================
 local Config = {
     Name        = "Roblox Aluminium Executor",
-    Version     = "v3.0",
+    Version     = "v3.1",
     KeyExpireAt = os.time() + 7 * 24 * 3600, -- unix time, nil = vĩnh viễn
     KeyTotal    = 7 * 24 * 3600,
     ToggleKey   = Enum.KeyCode.RightShift,
@@ -26,6 +26,7 @@ local Config = {
     Highlight    = true,
     LineNumbers  = true,
     AutoSave     = true,
+    Language     = "en",
 }
 
 -- ======================================================================
@@ -64,7 +65,7 @@ local function writeJson(name, data)
     if canFS then pcall(writefile, FOLDER .. "/" .. name, HttpService:JSONEncode(data)) end
 end
 
-local SAVE_KEYS = { "GlowSpeed", "Transparency", "UIScale", "FontSize", "Highlight", "LineNumbers", "AutoSave" }
+local SAVE_KEYS = { "GlowSpeed", "Transparency", "UIScale", "FontSize", "Highlight", "LineNumbers", "AutoSave", "Language" }
 do
     local s = readJson("settings.json")
     if s then
@@ -88,6 +89,110 @@ local function saveSettings()
         writeJson("settings.json", d)
     end)
 end
+
+-- ======================================================================
+-- LANGUAGE (i18n): keys -> text, switchable at runtime in Settings
+-- ======================================================================
+local STR = {
+    en = {
+        ["ld.init"] = "Initializing interface", ["ld.home"] = "Loading home", ["ld.editor"] = "Preparing editor",
+        ["ld.search"] = "Connecting script library", ["ld.settings"] = "Applying settings", ["ld.done"] = "Finishing up", ["ld.ready"] = "Ready",
+        ["tab.home"] = "Home", ["tab.editor"] = "Editor", ["tab.search"] = "Search", ["tab.settings"] = "Settings",
+        ["home.keyleft"] = "KEY REMAINING", ["home.keyok"] = "Key valid", ["home.keyexp"] = "Key expired", ["home.expired"] = "Expired",
+        ["home.expires"] = "Expires: %s", ["home.lifetime"] = "Lifetime", ["home.unlimited"] = "Unlimited",
+        ["home.editor"] = "Editor", ["home.find"] = "Find scripts", ["home.rejoin"] = "Rejoin", ["home.playing"] = "NOW PLAYING",
+        ["stat.join"] = "Joined at", ["stat.played"] = "Playtime", ["stat.players"] = "Players", ["stat.age"] = "Account age",
+        ["unknown"] = "Unknown", ["days"] = "%d days",
+        ["ed.placeholder"] = "-- Write or paste your script here...", ["ed.status"] = "%s  •  %d lines  •  %d chars", ["ed.autosave"] = "  •  auto-save",
+        ["tool.execute"] = "Execute", ["tool.clear"] = "Clear", ["tool.copy"] = "Copy", ["tool.paste"] = "Paste", ["tool.rename"] = "Rename", ["tool.save"] = "Save file",
+        ["ed.newtab"] = "New script tab created", ["ed.cleared"] = "Content cleared", ["ed.copied"] = "Copied to clipboard",
+        ["ed.noclip"] = "Clipboard is not supported by this executor", ["ed.pasted"] = "Pasted from clipboard", ["ed.nogetclip"] = "getclipboard is not supported",
+        ["ed.nowrite"] = "writefile is not supported by this executor", ["ed.saved"] = "Saved: %s", ["ed.ran"] = "Script executed",
+        ["dlg.closetab"] = "Close script tab", ["dlg.closetabmsg"] = 'Delete "%s"? Its content will be lost.', ["dlg.delete"] = "Delete",
+        ["dlg.rename"] = "Rename script tab", ["dlg.name"] = "Script name...", ["ok"] = "OK", ["cancel"] = "Cancel",
+        ["err.noloadstring"] = "This executor does not support loadstring", ["err.syntax"] = "Syntax error: %s", ["err.runtime"] = "Error: %s",
+        ["se.placeholder"] = "Search scripts (game name, hack...)", ["se.btn"] = "Search",
+        ["chip.latest"] = "Latest", ["chip.trending"] = "Trending", ["chip.free"] = "Free", ["chip.verified"] = "Verified",
+        ["se.loading"] = "Loading from ScriptBlox...", ["se.results"] = 'Results for "%s"', ["se.head.trending"] = "Trending", ["se.head.latest"] = "Latest",
+        ["se.info"] = "%s  •  page %d  •  %d scripts", ["se.fail"] = "Could not load data from the API", ["se.views"] = "%s views",
+        ["se.untitled"] = "Untitled", ["se.more"] = "Load more scripts", ["se.running"] = "Running: %s", ["se.opened"] = "Opened in a new script tab", ["se.copied"] = "Script copied",
+        ["sec.general"] = "GENERAL", ["sec.appearance"] = "APPEARANCE", ["sec.editor"] = "EDITOR", ["sec.controls"] = "CONTROLS", ["sec.system"] = "SYSTEM",
+        ["set.language"] = "Language", ["set.languagedesc"] = "Interface language", ["lang.changed"] = "Language changed",
+        ["set.glowcolor"] = "Border glow color", ["set.glowchanged"] = "Glow color changed", ["set.glowspeed"] = "Glow speed",
+        ["set.opacity"] = "UI transparency", ["set.scale"] = "UI size", ["set.fontsize"] = "Editor font size",
+        ["set.highlight"] = "Syntax highlighting", ["set.highlightdesc"] = "Lua highlighting (turn off if laggy)",
+        ["set.linenums"] = "Show line numbers", ["set.linenumsdesc"] = "Line number column on the left",
+        ["set.autosave"] = "Auto-save scripts", ["set.autosavedesc"] = "Save script tabs to a file",
+        ["set.togglekey"] = "Toggle UI key", ["set.newkey"] = "New key: %s", ["set.badkey"] = "Invalid key name",
+        ["btn.rejoin"] = "Rejoin", ["btn.jobid"] = "JobId", ["btn.unload"] = "Unload UI", ["set.jobidcopied"] = "JobId copied",
+        ["dlg.unload"] = "Unload UI", ["dlg.unloadmsg"] = "Completely close %s?", ["dlg.close"] = "Close %s",
+        ["dlg.closemsg"] = "Close the UI completely? (scripts are auto-saved)", ["btn.close"] = "Close",
+        ["set.footer"] = "%s %s  •  Data: %s", ["set.nofs"] = "no file storage", ["welcome"] = "Welcome, %s!",
+    },
+    vi = {
+        ["ld.init"] = "Đang khởi tạo giao diện", ["ld.home"] = "Đang tải trang chủ", ["ld.editor"] = "Đang chuẩn bị trình soạn thảo",
+        ["ld.search"] = "Đang kết nối thư viện script", ["ld.settings"] = "Đang áp dụng cài đặt", ["ld.done"] = "Hoàn tất", ["ld.ready"] = "Sẵn sàng",
+        ["tab.home"] = "Home", ["tab.editor"] = "Editor", ["tab.search"] = "Tìm kiếm", ["tab.settings"] = "Cài đặt",
+        ["home.keyleft"] = "KEY CÒN LẠI", ["home.keyok"] = "Key hợp lệ", ["home.keyexp"] = "Key hết hạn", ["home.expired"] = "Đã hết hạn",
+        ["home.expires"] = "Hết hạn: %s", ["home.lifetime"] = "Vĩnh viễn", ["home.unlimited"] = "Không giới hạn",
+        ["home.editor"] = "Editor", ["home.find"] = "Tìm script", ["home.rejoin"] = "Rejoin", ["home.playing"] = "ĐANG CHƠI",
+        ["stat.join"] = "Thời gian join", ["stat.played"] = "Đã chơi", ["stat.players"] = "Người chơi", ["stat.age"] = "Tuổi tài khoản",
+        ["unknown"] = "Không rõ", ["days"] = "%d ngày",
+        ["ed.placeholder"] = "-- Viết hoặc dán script vào đây...", ["ed.status"] = "%s  •  %d dòng  •  %d ký tự", ["ed.autosave"] = "  •  tự động lưu",
+        ["tool.execute"] = "Chạy", ["tool.clear"] = "Xóa", ["tool.copy"] = "Copy", ["tool.paste"] = "Dán", ["tool.rename"] = "Đổi tên", ["tool.save"] = "Lưu file",
+        ["ed.newtab"] = "Đã tạo mục script mới", ["ed.cleared"] = "Đã xóa nội dung", ["ed.copied"] = "Đã copy vào Clipboard",
+        ["ed.noclip"] = "Executor không hỗ trợ clipboard", ["ed.pasted"] = "Đã dán từ Clipboard", ["ed.nogetclip"] = "Không hỗ trợ getclipboard",
+        ["ed.nowrite"] = "Executor không hỗ trợ writefile", ["ed.saved"] = "Đã lưu: %s", ["ed.ran"] = "Đã chạy script",
+        ["dlg.closetab"] = "Đóng mục script", ["dlg.closetabmsg"] = 'Xóa "%s"? Nội dung sẽ mất.', ["dlg.delete"] = "Xóa",
+        ["dlg.rename"] = "Đổi tên mục script", ["dlg.name"] = "Tên script...", ["ok"] = "OK", ["cancel"] = "Hủy",
+        ["err.noloadstring"] = "Executor không hỗ trợ loadstring", ["err.syntax"] = "Lỗi cú pháp: %s", ["err.runtime"] = "Lỗi: %s",
+        ["se.placeholder"] = "Tìm script (tên game, hack...)", ["se.btn"] = "Tìm",
+        ["chip.latest"] = "Mới nhất", ["chip.trending"] = "Trending", ["chip.free"] = "Free", ["chip.verified"] = "Verified",
+        ["se.loading"] = "Đang tải từ ScriptBlox...", ["se.results"] = 'Kết quả "%s"', ["se.head.trending"] = "Trending", ["se.head.latest"] = "Mới nhất",
+        ["se.info"] = "%s  •  trang %d  •  %d script", ["se.fail"] = "Không tải được dữ liệu từ API", ["se.views"] = "%s lượt xem",
+        ["se.untitled"] = "Không tên", ["se.more"] = "Tải thêm script", ["se.running"] = "Đã chạy: %s", ["se.opened"] = "Đã mở trong mục script mới", ["se.copied"] = "Đã copy script",
+        ["sec.general"] = "CHUNG", ["sec.appearance"] = "GIAO DIỆN", ["sec.editor"] = "EDITOR", ["sec.controls"] = "ĐIỀU KHIỂN", ["sec.system"] = "HỆ THỐNG",
+        ["set.language"] = "Ngôn ngữ", ["set.languagedesc"] = "Ngôn ngữ giao diện", ["lang.changed"] = "Đã đổi ngôn ngữ",
+        ["set.glowcolor"] = "Màu ánh sáng viền", ["set.glowchanged"] = "Đã đổi màu ánh sáng", ["set.glowspeed"] = "Tốc độ ánh sáng chạy",
+        ["set.opacity"] = "Độ trong suốt UI", ["set.scale"] = "Kích thước UI", ["set.fontsize"] = "Cỡ chữ Editor",
+        ["set.highlight"] = "Tô màu cú pháp", ["set.highlightdesc"] = "Highlight Lua (tắt nếu bị lag)",
+        ["set.linenums"] = "Hiện số dòng", ["set.linenumsdesc"] = "Cột số dòng bên trái",
+        ["set.autosave"] = "Tự động lưu script", ["set.autosavedesc"] = "Lưu các mục script vào file",
+        ["set.togglekey"] = "Phím bật/tắt UI", ["set.newkey"] = "Phím mới: %s", ["set.badkey"] = "Tên phím không hợp lệ",
+        ["btn.rejoin"] = "Rejoin", ["btn.jobid"] = "JobId", ["btn.unload"] = "Hủy UI", ["set.jobidcopied"] = "Đã copy JobId",
+        ["dlg.unload"] = "Hủy UI", ["dlg.unloadmsg"] = "Đóng hoàn toàn %s?", ["dlg.close"] = "Đóng %s",
+        ["dlg.closemsg"] = "Đóng UI hoàn toàn? (script đã được tự động lưu)", ["btn.close"] = "Đóng",
+        ["set.footer"] = "%s %s  •  Dữ liệu: %s", ["set.nofs"] = "không lưu file", ["welcome"] = "Chào %s!",
+    },
+}
+if not STR[Config.Language] then Config.Language = "en" end
+local function T(key, ...)
+    local s = (STR[Config.Language] and STR[Config.Language][key]) or STR.en[key] or key
+    if select("#", ...) > 0 then return string.format(s, ...) end
+    return s
+end
+-- refresh registry: reg(fn, obj) runs fn now and again on every language change
+local i18n = {}
+local uiK = {} -- uiK.rs = root UIScale (ripple), uiK.gui = ScreenGui
+local function reg(fn, obj)
+    i18n[#i18n + 1] = { fn, obj }
+    fn()
+end
+local function setLanguage(code)
+    if not STR[code] then return end
+    Config.Language = code
+    local i = 1
+    while i <= #i18n do
+        local e = i18n[i]
+        if e[2] and uiK.gui and not e[2]:IsDescendantOf(uiK.gui) then
+            table.remove(i18n, i)
+        else
+            pcall(e[1]); i = i + 1
+        end
+    end
+    saveSettings()
+end
+local function ph(o, key) reg(function() o.PlaceholderText = T(key) end, o) end
 
 -- Các mục script của Editor
 local Tabs = { list = {}, active = 1, counter = 0 }
@@ -160,12 +265,16 @@ local function pad(o, l, t, r, b)
     })
 end
 local function label(parent, text, props)
+    local key
+    if type(text) == "string" and text:sub(1, 1) == "~" then key = text:sub(2); text = T(key) end
     local p = {
         BackgroundTransparency = 1, Text = text, TextColor3 = C.text, Font = F.Gotham,
         TextSize = 13, TextXAlignment = XA.Left, Parent = parent,
     }
     for k, v in pairs(props or {}) do p[k] = v end
-    return new("TextLabel", p)
+    local o = new("TextLabel", p)
+    if key then reg(function() o.Text = T(key) end, o) end
+    return o
 end
 local function tween(o, t, props, style)
     local tw = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props)
@@ -190,7 +299,6 @@ local function gbind(sig, fn)
     conns[#conns + 1] = c
     return c
 end
-local uiK = {} -- uiK.rs = UIScale gốc (dùng cho ripple)
 
 -- Màu nhấn (accent) có thể đổi trong Setting
 local glows, accentHooks = {}, {}
@@ -269,6 +377,7 @@ local ICONS = {
     ["type"]  = { "M5 7 V5 H19 V7", "M12 5 V19", "M9 19 H15" },
     keyboard  = { { "r", 2, 6, 20, 12, 2.5 }, "M6 10 H7", "M10 10 H11", "M14 10 H15", "M18 10 H19", "M7 14 H17" },
     user      = { { "c", 12, 8, 4 }, "M4 21 C4 16.5 7.5 14 12 14 C16.5 14 20 16.5 20 21" },
+    globe     = { { "c", 12, 12, 9 }, "M3 12 H21", "M12 3 C15 6 16 9 16 12 C16 15 15 18 12 21", "M12 3 C9 6 8 9 8 12 C8 15 9 18 12 21" },
     terminal  = { { "r", 3, 4, 18, 16, 3 }, "M7 9 L10 12 L7 15", "M12 15 H16" },
 }
 
@@ -437,6 +546,8 @@ local function attachFx(b, getBase, getHover, rippleCol)
 end
 
 local function button(parent, text, props, cb, primary)
+    local bkey = (type(text) == "string" and text:sub(1, 1) == "~") and text:sub(2) or nil
+    if bkey then text = T(bkey) end
     local base = primary and Config.Accent or C.btn
     local p = {
         Text = text, Font = F.GothamBold, TextSize = 12, ClipsDescendants = true,
@@ -452,22 +563,26 @@ local function button(parent, text, props, cb, primary)
     end, primary and Color3.new(0, 0, 0) or WHITE)
     if primary then bindAccent(function(c) base = c; b.BackgroundColor3 = c end) end
     if cb then b.Activated:Connect(cb) end
+    if bkey then reg(function() b.Text = T(bkey) end, b) end
     return b
 end
 
--- nút có icon SVG (text rỗng = nút vuông chỉ có icon)
+-- icon button (empty text = square icon-only button; "~key" = translated text)
 local function ibtn(parent, iconName, text, props, cb, primary)
     props = props or {}
     local fg = props.TextColor3 or (primary and C.dark or C.text)
     local isz = props.IconSize or 16
     props.TextColor3 = nil; props.IconSize = nil
+    local autoW = (props.Size == nil)
     local base = primary and Config.Accent or C.btn
-    local hasText = (text ~= nil and text ~= "")
-    local tw = 0
-    if hasText then
-        local ok, v = pcall(function() return TextService:GetTextSize(text, 12, F.GothamBold, Vector2.new(400, 20)).X end)
-        tw = math.ceil(ok and v or #text * 7)
+    local key = (type(text) == "string" and text:sub(1, 1) == "~") and text:sub(2) or nil
+    local s0 = key and T(key) or text
+    local function measure(str)
+        local ok, v = pcall(function() return TextService:GetTextSize(str, 12, F.GothamBold, Vector2.new(400, 20)).X end)
+        return math.ceil(ok and v or #str * 7)
     end
+    local hasText = (s0 ~= nil and s0 ~= "")
+    local tw = hasText and measure(s0) or 0
     local contentW = isz + (hasText and (6 + tw + 2) or 0)
     local p = {
         Text = "", AutoButtonColor = false, BackgroundColor3 = base, ClipsDescendants = true,
@@ -482,11 +597,23 @@ local function ibtn(parent, iconName, text, props, cb, primary)
         Size = UDim2.fromOffset(contentW, isz), BackgroundTransparency = 1, ZIndex = 2, Parent = b,
     })
     local _, setIc = Icon(grp, iconName, isz, fg)
+    local lbl
     if hasText then
-        label(grp, text, {
+        lbl = label(grp, s0, {
             Position = UDim2.fromOffset(isz + 6, 0), Size = UDim2.new(0, tw + 2, 1, 0),
             Font = F.GothamBold, TextSize = 12, TextColor3 = fg,
         })
+        if key then
+            reg(function()
+                local str = T(key)
+                lbl.Text = str
+                local w = measure(str)
+                lbl.Size = UDim2.new(0, w + 2, 1, 0)
+                local cw = isz + 6 + w + 2
+                grp.Size = UDim2.fromOffset(cw, isz)
+                if autoW then b.Size = UDim2.fromOffset(cw + 28, 32) end
+            end, b)
+        end
     end
     attachFx(b, function() return base end, function()
         return primary and base:Lerp(Color3.new(0, 0, 0), 0.15) or C.btnH
@@ -545,11 +672,11 @@ local function draggable(handle, target, onTap)
 end
 
 local function run(src)
-    if not loadstring then return false, "Executor không hỗ trợ loadstring" end
+    if not loadstring then return false, T("err.noloadstring") end
     local f, err = loadstring(src)
-    if not f then return false, "Lỗi cú pháp: " .. tostring(err) end
+    if not f then return false, T("err.syntax", tostring(err)) end
     local ok, e = pcall(f)
-    if not ok then return false, "Lỗi: " .. tostring(e) end
+    if not ok then return false, T("err.runtime", tostring(e)) end
     return true
 end
 
@@ -564,111 +691,132 @@ local gui = new("ScreenGui", {
     Name = "AluminiumExecutor", ResetOnSpawn = false, IgnoreGuiInset = true,
     ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = parentGui,
 })
+uiK.gui = gui
 gui.Destroying:Connect(function()
     for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
 end)
 
 -- ======================================================================
--- LOADING TOÀN MÀN HÌNH (đơn giản: vòng sáng + logo + thanh tiến trình)
--- ======================================================================
-local setProgress, finishLoader
-do
-    local loader = new("CanvasGroup", {
-        Name = "Loader", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0,
-        ZIndex = 1000, GroupTransparency = 1, Parent = gui,
-    })
-    gradient(loader, Color3.fromRGB(15, 15, 20), Color3.fromRGB(4, 4, 6), 90)
-
-    local center = new("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
-        Size = UDim2.fromOffset(280, 250), BackgroundTransparency = 1, Parent = loader,
-    })
-    local halo = new("ImageLabel", {
-        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(140, 62), Size = UDim2.fromOffset(190, 190),
-        BackgroundTransparency = 1, Image = "rbxassetid://6014261993", ImageColor3 = Config.Accent, ImageTransparency = 0.86,
-        ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), Parent = center,
-    })
-    local track = new("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(140, 62), Size = UDim2.fromOffset(100, 100),
-        BackgroundTransparency = 1, Parent = center,
-    })
-    new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = track })
-    new("UIStroke", { Color = WHITE, Thickness = 2, Transparency = 0.9, Parent = track })
-
-    local ring = new("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(140, 62), Size = UDim2.fromOffset(100, 100),
-        BackgroundTransparency = 1, Parent = center,
-    })
-    new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = ring })
-    local ringStroke = new("UIStroke", { Color = WHITE, Thickness = 3, Parent = ring })
-    local ringGrad = new("UIGradient", {
-        Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.4, 0.85),
-            NumberSequenceKeypoint.new(0.55, 1), NumberSequenceKeypoint.new(1, 1),
-        }),
-        Parent = ringStroke,
-    })
-
-    local logoBox = Icon(center, "logo", 46, WHITE, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(140, 62) })
-    local logoScale = new("UIScale", { Parent = logoBox })
-
-    label(center, "ALUMINIUM EXECUTOR", {
-        Position = UDim2.fromOffset(0, 128), Size = UDim2.new(1, 0, 0, 22), TextXAlignment = XA.Center,
-        Font = F.GothamBold, TextSize = 17,
-    })
-    label(center, Config.Version .. "  •  Mobile Edition", {
-        Position = UDim2.fromOffset(0, 151), Size = UDim2.new(1, 0, 0, 16), TextXAlignment = XA.Center,
-        TextSize = 11, TextColor3 = C.sub,
-    })
-    local bar = new("Frame", {
-        AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 190), Size = UDim2.fromOffset(200, 4),
-        BackgroundColor3 = Color3.fromRGB(30, 30, 38), BorderSizePixel = 0, Parent = center,
-    })
-    round(bar, 2)
-    local fill = new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = bar })
-    round(fill, 2)
-    gradient(fill, Config.Accent, Color3.fromRGB(150, 150, 165), 0)
-    local status = label(center, "Đang khởi tạo", {
-        Position = UDim2.fromOffset(0, 204), Size = UDim2.new(1, 0, 0, 16), TextXAlignment = XA.Center,
-        TextSize = 11, TextColor3 = C.sub,
-    })
-
-    local sine = Enum.EasingStyle.Sine
-    local pulses = {
-        TweenService:Create(logoScale, TweenInfo.new(1.0, sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.1 }),
-        TweenService:Create(halo, TweenInfo.new(1.4, sine, Enum.EasingDirection.InOut, -1, true), { ImageTransparency = 0.7 }),
-    }
-    for _, p in ipairs(pulses) do p:Play() end
-    local spin = gbind(RunService.RenderStepped, function(dt)
-        ringGrad.Rotation = (ringGrad.Rotation + dt * 330) % 360
-    end)
-    tween(loader, 0.35, { GroupTransparency = 0 })
-
-    setProgress = function(p, text)
-        tween(fill, 0.35, { Size = UDim2.new(p, 0, 1, 0) }, Enum.EasingStyle.Quint)
-        status.Text = string.format("%s   %d%%", text, math.floor(p * 100 + 0.5))
-    end
-    finishLoader = function()
-        setProgress(1, "Sẵn sàng")
-        task.wait(0.5)
-        for _, p in ipairs(pulses) do p:Cancel() end
-        tween(logoScale, 0.5, { Scale = 1.35 })
-        tween(loader, 0.5, { GroupTransparency = 1 })
-        task.wait(0.5)
-        spin:Disconnect()
-        loader:Destroy()
-    end
-end
-local function step(p, text) setProgress(p, text); task.wait(0.16) end
-step(0.08, "Khởi tạo giao diện")
-
--- ======================================================================
--- KHUNG CHÍNH
+-- LOADING  (compact panel, same size & position as the main window)
 -- ======================================================================
 local vp = workspace.CurrentCamera.ViewportSize
 local W = math.min(640, vp.X - 16)
 local H = math.min(390, vp.Y - 16)
 
+local setProgress, finishLoader
+do
+    local loader = new("CanvasGroup", {
+        Name = "Loader", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
+        Size = UDim2.fromOffset(W, H), BackgroundColor3 = WHITE, BorderSizePixel = 0,
+        ZIndex = 1000, GroupTransparency = 1, Parent = gui,
+    })
+    new("UIScale", { Scale = Config.UIScale, Parent = loader })
+    round(loader, 18)
+    gradient(loader, Color3.fromRGB(19, 19, 25), Color3.fromRGB(8, 8, 11), 115)
+    glow(loader, 2.2)
+
+    -- soft halo + logo tile with running light border
+    local halo = new("ImageLabel", {
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -34), Size = UDim2.fromOffset(150, 150),
+        BackgroundTransparency = 1, Image = "rbxassetid://6014261993", ImageColor3 = Config.Accent, ImageTransparency = 0.88,
+        ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), Parent = loader,
+    })
+    local tile = new("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -34), Size = UDim2.fromOffset(64, 64),
+        BackgroundColor3 = WHITE, Parent = loader,
+    })
+    round(tile, 18)
+    gradient(tile, Color3.fromRGB(36, 36, 46), Color3.fromRGB(11, 11, 15), 90)
+    glow(tile, 2.2)
+    local tileScale = new("UIScale", { Scale = 0.6, Parent = tile })
+    Icon(tile, "logo", 34, WHITE, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0) })
+
+    -- title: letters fade in one by one
+    local word = "ALUMINIUM"
+    local letters = new("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 14), Size = UDim2.fromOffset(240, 24),
+        BackgroundTransparency = 1, Parent = loader,
+    })
+    new("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+        VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder, Parent = letters,
+    })
+    local letterLabels = {}
+    for i = 1, #word do
+        letterLabels[i] = new("TextLabel", {
+            LayoutOrder = i, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), BackgroundTransparency = 1,
+            Text = word:sub(i, i), TextColor3 = C.text, Font = F.GothamBlack, TextSize = 18, TextTransparency = 1, Parent = letters,
+        })
+    end
+    local sub = label(loader, "EXECUTOR  •  " .. Config.Version, {
+        AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.5, 42), Size = UDim2.fromOffset(240, 14),
+        TextXAlignment = XA.Center, TextSize = 10, TextColor3 = C.sub, TextTransparency = 1,
+    })
+
+    -- footer: status (left), percent (right), slim progress line with a glowing head
+    local curKey = "ld.init"
+    local status = label(loader, T(curKey), { Position = UDim2.new(0, 20, 1, -42), Size = UDim2.new(0.7, 0, 0, 14), TextSize = 11, TextColor3 = C.sub })
+    local pct = label(loader, "0%", {
+        AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 1, -42), Size = UDim2.fromOffset(60, 14),
+        TextXAlignment = XA.Right, TextSize = 11, Font = F.GothamBold,
+    })
+    local track = new("Frame", {
+        Position = UDim2.new(0, 20, 1, -20), Size = UDim2.new(1, -40, 0, 3), BackgroundColor3 = Color3.fromRGB(30, 30, 38),
+        BorderSizePixel = 0, Parent = loader,
+    })
+    round(track, 2)
+    local fill = new("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = track })
+    round(fill, 2)
+    gradient(fill, Config.Accent, Color3.fromRGB(150, 150, 165), 0)
+    local head = new("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, 0, 0.5, 0), Size = UDim2.fromOffset(9, 9),
+        BackgroundColor3 = WHITE, BorderSizePixel = 0, Parent = fill,
+    })
+    new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = head })
+    new("UIStroke", { Color = WHITE, Thickness = 3, Transparency = 0.7, Parent = head })
+
+    -- intro
+    local alive, pulses = true, {}
+    tween(loader, 0.3, { GroupTransparency = 0 })
+    tween(tileScale, 0.55, { Scale = 1 }, Enum.EasingStyle.Back)
+    task.delay(0.3, function()
+        for i, l in ipairs(letterLabels) do
+            task.delay((i - 1) * 0.045, function() tween(l, 0.35, { TextTransparency = 0 }) end)
+        end
+        tween(sub, 0.5, { TextTransparency = 0 })
+    end)
+    task.delay(0.6, function()
+        if not alive then return end
+        local sine = Enum.EasingStyle.Sine
+        pulses[1] = TweenService:Create(tileScale, TweenInfo.new(1.1, sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.07 })
+        pulses[2] = TweenService:Create(halo, TweenInfo.new(1.4, sine, Enum.EasingDirection.InOut, -1, true), { ImageTransparency = 0.72 })
+        for _, p in ipairs(pulses) do p:Play() end
+    end)
+
+    reg(function() status.Text = T(curKey) end, status)
+    setProgress = function(p, key)
+        curKey = key
+        status.Text = T(key)
+        pct.Text = math.floor(p * 100 + 0.5) .. "%"
+        tween(fill, 0.35, { Size = UDim2.new(p, 0, 1, 0) }, Enum.EasingStyle.Quint)
+    end
+    finishLoader = function()
+        setProgress(1, "ld.ready")
+        task.wait(0.45)
+        alive = false
+        for _, p in ipairs(pulses) do p:Cancel() end
+        tween(tileScale, 0.4, { Scale = 1.25 })
+        tween(loader, 0.4, { GroupTransparency = 1 })
+        task.wait(0.4)
+        loader:Destroy()
+    end
+end
+local function step(p, text) setProgress(p, text); task.wait(0.16) end
+step(0.08, "ld.init")
+
+-- ======================================================================
+-- KHUNG CHÍNH
+-- ======================================================================
 local root = new("Frame", {
     Name = "Root", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
     Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, Visible = false, Parent = gui,
@@ -772,7 +920,7 @@ local function hideDialog()
     tween(dScale, 0.15, { Scale = 0.9 })
     task.delay(0.15, function() overlay.Visible = false end)
 end
-button(dBox, "Hủy", { Position = UDim2.new(0, 18, 1, -50), Size = UDim2.new(0.5, -24, 0, 36) }, hideDialog)
+button(dBox, "~cancel", { Position = UDim2.new(0, 18, 1, -50), Size = UDim2.new(0.5, -24, 0, 36) }, hideDialog)
 local dOk = button(dBox, "OK", { Position = UDim2.new(0.5, 6, 1, -50), Size = UDim2.new(0.5, -24, 0, 36) }, function()
     hideDialog()
     if dOkCb then dOkCb(dInput.Text) end
@@ -784,7 +932,7 @@ local function dialog(o)
     dInput.Visible = o.input ~= nil
     dInput.Text = o.input or ""
     dInput.PlaceholderText = o.placeholder or ""
-    dOk.Text = o.okText or "OK"
+    dOk.Text = o.okText or T("ok")
     dOkCb = o.onOk
     dBox.Size = UDim2.fromOffset(dW, o.input and 170 or 132)
     overlay.Visible = true
@@ -854,17 +1002,17 @@ local function addTab(name, iconName, text)
     return page
 end
 
-local pHome   = addTab("Home", "home", "Home")
-local pEditor = addTab("Editor", "code", "Editor")
-local pSearch = addTab("Search", "search", "Tìm kiếm")
-local pSet    = addTab("Setting", "sliders", "Setting")
+local pHome   = addTab("Home", "home", "~tab.home")
+local pEditor = addTab("Editor", "code", "~tab.editor")
+local pSearch = addTab("Search", "search", "~tab.search")
+local pSet    = addTab("Setting", "sliders", "~tab.settings")
 
 local Ed = {} -- API của Editor dùng chung
 
 -- ======================================================================
 -- HOME
 -- ======================================================================
-step(0.3, "Tải trang chủ")
+step(0.3, "ld.home")
 do
     local homeScroll = new("ScrollingFrame", {
         Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
@@ -896,7 +1044,7 @@ do
 
     new("Frame", { Position = UDim2.fromOffset(14, 92), Size = UDim2.new(1, -28, 0, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.92, BorderSizePixel = 0, Parent = prof })
     Icon(prof, "key", 14, C.sub, { Position = UDim2.fromOffset(14, 102) })
-    label(prof, "KEY CÒN LẠI", { Position = UDim2.fromOffset(34, 102), Size = UDim2.new(0.5, 0, 0, 14), TextSize = 10, TextColor3 = C.sub, Font = F.GothamBold })
+    label(prof, "~home.keyleft", { Position = UDim2.fromOffset(34, 102), Size = UDim2.new(0.5, 0, 0, 14), TextSize = 10, TextColor3 = C.sub, Font = F.GothamBold })
     local keyEnd = label(prof, "", { Position = UDim2.new(0.4, 0, 0, 102), Size = UDim2.new(0.6, -14, 0, 14), TextSize = 10, TextColor3 = C.sub, TextXAlignment = XA.Right })
     local keyBig = label(prof, "--", { Position = UDim2.fromOffset(14, 118), Size = UDim2.new(1, -28, 0, 28), Font = F.GothamBlack, TextSize = 22 })
     local barBg = new("Frame", { Position = UDim2.new(0, 14, 0, 152), Size = UDim2.new(1, -28, 0, 6), BackgroundColor3 = C.bg, Parent = prof })
@@ -908,9 +1056,9 @@ do
     local quick = new("Frame", { Size = UDim2.new(1, -8, 0, 36), BackgroundTransparency = 1, LayoutOrder = 2, Parent = homeScroll })
     new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), Parent = quick })
     local qs = UDim2.new(1 / 3, -6, 1, 0)
-    ibtn(quick, "code", "Editor", { Size = qs }, function() showTab("Editor") end, true)
-    ibtn(quick, "search", "Tìm script", { Size = qs }, function() showTab("Search") end)
-    ibtn(quick, "refresh", "Rejoin", { Size = qs }, function()
+    ibtn(quick, "code", "~home.editor", { Size = qs }, function() showTab("Editor") end, true)
+    ibtn(quick, "search", "~home.find", { Size = qs }, function() showTab("Search") end)
+    ibtn(quick, "refresh", "~home.rejoin", { Size = qs }, function()
         pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP) end)
     end)
 
@@ -923,7 +1071,7 @@ do
     })
     round(gameIcon, 12)
     Icon(gameCard, "gamepad", 14, C.sub, { Position = UDim2.fromOffset(76, 11) })
-    label(gameCard, "ĐANG CHƠI", { Position = UDim2.fromOffset(95, 11), Size = UDim2.new(1, -108, 0, 14), TextSize = 10, TextColor3 = C.sub, Font = F.GothamBold })
+    label(gameCard, "~home.playing", { Position = UDim2.fromOffset(95, 11), Size = UDim2.new(1, -108, 0, 14), TextSize = 10, TextColor3 = C.sub, Font = F.GothamBold })
     local gameName = label(gameCard, game.Name, { Position = UDim2.fromOffset(76, 28), Size = UDim2.new(1, -90, 0, 20), Font = F.GothamBold, TextSize = 15, TextTruncate = Enum.TextTruncate.AtEnd })
     local gameSub = label(gameCard, "Place " .. game.PlaceId, { Position = UDim2.fromOffset(76, 50), Size = UDim2.new(1, -90, 0, 14), TextSize = 11, TextColor3 = C.sub, TextTruncate = Enum.TextTruncate.AtEnd })
     task.spawn(function()
@@ -945,14 +1093,14 @@ do
         local v = label(f, "-", { Position = UDim2.fromOffset(52, 28), Size = UDim2.new(1, -58, 0, 20), TextSize = 13, Font = F.GothamBold, TextTruncate = Enum.TextTruncate.AtEnd })
         return function(t, col) v.Text = t; v.TextColor3 = col or C.text end
     end
-    local sJoin    = statCard("clock", "Thời gian join")
-    local sSession = statCard("hourglass", "Đã chơi")
-    local sServer  = statCard("users", "Người chơi")
+    local sJoin    = statCard("clock", "~stat.join")
+    local sSession = statCard("hourglass", "~stat.played")
+    local sServer  = statCard("users", "~stat.players")
     local sPerf    = statCard("activity", "FPS | Ping")
-    local sAge     = statCard("calendar", "Tuổi tài khoản")
+    local sAge     = statCard("calendar", "~stat.age")
     local sExec    = statCard("cpu", "Executor")
 
-    local execName = "Không rõ"
+    local execName = nil
     pcall(function() if identifyexecutor then execName = (identifyexecutor()) end end)
 
     task.spawn(function()
@@ -966,18 +1114,18 @@ do
                         keyBig.Text = fmtTime(left); keyBig.TextColor3 = col
                         barFill.BackgroundColor3 = col
                         tween(barFill, 0.5, { Size = UDim2.new(ratio, 0, 1, 0) })
-                        keyChip.Text = "Key hợp lệ"; keyChip.TextColor3 = C.green
+                        keyChip.Text = T("home.keyok"); keyChip.TextColor3 = C.green
                     else
-                        keyBig.Text = "Đã hết hạn"; keyBig.TextColor3 = C.red
+                        keyBig.Text = T("home.expired"); keyBig.TextColor3 = C.red
                         tween(barFill, 0.5, { Size = UDim2.new(0, 0, 1, 0) })
-                        keyChip.Text = "Key hết hạn"; keyChip.TextColor3 = C.red
+                        keyChip.Text = T("home.keyexp"); keyChip.TextColor3 = C.red
                     end
-                    keyEnd.Text = "Hết hạn: " .. os.date("%H:%M %d/%m/%Y", Config.KeyExpireAt)
+                    keyEnd.Text = T("home.expires", os.date("%H:%M %d/%m/%Y", Config.KeyExpireAt))
                 else
-                    keyBig.Text = "Vĩnh viễn"; keyBig.TextColor3 = C.green
-                    keyEnd.Text = "Không giới hạn"
+                    keyBig.Text = T("home.lifetime"); keyBig.TextColor3 = C.green
+                    keyEnd.Text = T("home.unlimited")
                     barFill.Size = UDim2.new(1, 0, 1, 0)
-                    keyChip.Text = "Key hợp lệ"
+                    keyChip.Text = T("home.keyok")
                 end
                 local ping = 0
                 pcall(function() ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue()) end)
@@ -986,8 +1134,8 @@ do
                 sSession(sess)
                 sServer(#Players:GetPlayers() .. " / " .. Players.MaxPlayers)
                 sPerf(math.floor(fps) .. " | " .. ping .. "ms")
-                sAge(LP.AccountAge .. " ngày")
-                sExec(execName)
+                sAge(T("days", LP.AccountAge))
+                sExec(execName or T("unknown"))
                 gameSub.Text = "Place " .. game.PlaceId .. "  •  " .. string.sub(game.JobId, 1, 8)
                 perfChip.Text = math.floor(fps) .. " fps  " .. ping .. "ms"
             end)
@@ -999,7 +1147,7 @@ end
 -- ======================================================================
 -- EDITOR (nhiều mục script)
 -- ======================================================================
-step(0.5, "Chuẩn bị trình soạn thảo")
+step(0.5, "ld.editor")
 do
     -- tô màu cú pháp Lua
     local function hexc(c) return string.format("#%02X%02X%02X", math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5)) end
@@ -1083,10 +1231,11 @@ do
     local editor = new("TextBox", {
         Position = UDim2.fromOffset(6, 6), Size = UDim2.new(), AutomaticSize = Enum.AutomaticSize.XY, BackgroundTransparency = 1,
         MultiLine = true, ClearTextOnFocus = false, TextWrapped = false, Text = "", Font = F.Code, TextSize = Config.FontSize,
-        TextColor3 = C.text, PlaceholderText = "-- Viết hoặc dán script vào đây...", PlaceholderColor3 = C.sub,
+        TextColor3 = C.text, PlaceholderText = T("ed.placeholder"), PlaceholderColor3 = C.sub,
         TextXAlignment = XA.Left, TextYAlignment = Enum.TextYAlignment.Top, TextTransparency = 1, Parent = edScroll,
     })
     new("UISizeConstraint", { MinSize = Vector2.new(300, 200), Parent = editor })
+    ph(editor, "ed.placeholder")
     edScroll:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
         lnLabel.Position = UDim2.fromOffset(0, 6 - edScroll.CanvasPosition.Y)
     end)
@@ -1110,7 +1259,7 @@ do
         for i = 1, nl do nums[i] = i end
         lnLabel.Text = table.concat(nums, "\n")
         local tb = curTab()
-        statusLbl.Text = (tb and tb.name or "") .. "  •  " .. nl .. " dòng  •  " .. #t .. " ký tự" .. (Config.AutoSave and "  •  tự động lưu" or "")
+        statusLbl.Text = T("ed.status", tb and tb.name or "", nl, #t) .. (Config.AutoSave and T("ed.autosave") or "")
     end
 
     local renderTabs
@@ -1190,7 +1339,7 @@ do
             x.Activated:Connect(function()
                 local cur = findTab(t.id)
                 if cur and (t.id == Tabs.active and editor.Text or cur.text or "") ~= "" then
-                    dialog({ title = "Đóng mục script", msg = 'Xóa "' .. t.name .. '"? Nội dung sẽ mất.', okText = "Xóa", onOk = function() closeTab(t.id) end })
+                    dialog({ title = T("dlg.closetab"), msg = T("dlg.closetabmsg", t.name), okText = T("dlg.delete"), onOk = function() closeTab(t.id) end })
                 else
                     closeTab(t.id)
                 end
@@ -1198,7 +1347,7 @@ do
         end
     end
 
-    addBtn.Activated:Connect(function() newTab(); toast("Đã tạo mục script mới", "ok") end)
+    addBtn.Activated:Connect(function() newTab(); toast(T("ed.newtab"), "ok") end)
 
     -- thanh công cụ
     local tool = new("ScrollingFrame", {
@@ -1210,30 +1359,30 @@ do
     local function tbtn(icon, text, cb, primary)
         return ibtn(tool, icon, text, { Size = nil }, cb, primary)
     end
-    tbtn("play", "Execute", function()
+    tbtn("play", "~tool.execute", function()
         local ok, err = run(editor.Text)
-        if ok then toast("Đã chạy script", "ok") else toast(err, "err") end
+        if ok then toast(T("ed.ran"), "ok") else toast(err, "err") end
     end, true)
-    tbtn("trash", "Clear", function() editor.Text = ""; toast("Đã xóa nội dung") end)
-    tbtn("copy", "Copy", function()
-        if copy(editor.Text) then toast("Đã copy vào Clipboard", "ok") else toast("Executor không hỗ trợ clipboard", "err") end
+    tbtn("trash", "~tool.clear", function() editor.Text = ""; toast(T("ed.cleared")) end)
+    tbtn("copy", "~tool.copy", function()
+        if copy(editor.Text) then toast(T("ed.copied"), "ok") else toast(T("ed.noclip"), "err") end
     end)
-    tbtn("clipboard", "Paste", function()
-        if getclipboard then editor.Text = getclipboard(); toast("Đã dán từ Clipboard", "ok") else toast("Không hỗ trợ getclipboard", "err") end
+    tbtn("clipboard", "~tool.paste", function()
+        if getclipboard then editor.Text = getclipboard(); toast(T("ed.pasted"), "ok") else toast(T("ed.nogetclip"), "err") end
     end)
-    tbtn("edit", "Đổi tên", function()
+    tbtn("edit", "~tool.rename", function()
         local t = curTab()
-        dialog({ title = "Đổi tên mục script", input = t.name, placeholder = "Tên script...", onOk = function(v)
+        dialog({ title = T("dlg.rename"), input = t.name, placeholder = T("dlg.name"), onOk = function(v)
             v = v:gsub("^%s+", ""):gsub("%s+$", "")
             if v ~= "" then t.name = v; renderTabs(); refreshEditor(); saveScripts() end
         end })
     end)
-    tbtn("save", "Lưu file", function()
-        if not canFS then toast("Executor không hỗ trợ writefile", "err") return end
+    tbtn("save", "~tool.save", function()
+        if not canFS then toast(T("ed.nowrite"), "err") return end
         local t = curTab()
         local safe = t.name:gsub("[^%w_%-%. ]", "_")
         pcall(writefile, FOLDER .. "/" .. safe .. ".lua", editor.Text)
-        toast("Đã lưu: " .. FOLDER .. "/" .. safe .. ".lua", "ok")
+        toast(T("ed.saved", FOLDER .. "/" .. safe .. ".lua"), "ok")
     end)
 
     -- API chia sẻ
@@ -1258,32 +1407,40 @@ end
 -- ======================================================================
 -- TÌM KIẾM (API ScriptBlox)
 -- ======================================================================
-step(0.7, "Kết nối thư viện script")
+step(0.7, "ld.search")
 do
     local searchBar = new("Frame", { Size = UDim2.new(1, -8, 0, 40), BackgroundColor3 = C.el, Parent = pSearch })
     round(searchBar, 14); stroke(searchBar)
     Icon(searchBar, "search", 16, C.sub, { Position = UDim2.fromOffset(12, 12) })
     local sBox = new("TextBox", {
         Position = UDim2.fromOffset(36, 0), Size = UDim2.new(1, -112, 1, 0), BackgroundTransparency = 1, Text = "",
-        PlaceholderText = "Tìm script (tên game, hack...)", PlaceholderColor3 = C.sub, TextColor3 = C.text, Font = F.Gotham,
+        PlaceholderText = T("se.placeholder"), PlaceholderColor3 = C.sub, TextColor3 = C.text, Font = F.Gotham,
         TextSize = 13, ClearTextOnFocus = false, TextXAlignment = XA.Left, Parent = searchBar,
     })
-    local sBtn = button(searchBar, "Tìm", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0), Size = UDim2.fromOffset(62, 30) }, nil, true)
+    ph(sBox, "se.placeholder")
+    local sBtn = button(searchBar, "~se.btn", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0), Size = UDim2.fromOffset(62, 30) }, nil, true)
 
     local chipRow = new("ScrollingFrame", {
         Position = UDim2.fromOffset(0, 48), Size = UDim2.new(1, -8, 0, 30), BackgroundTransparency = 1, BorderSizePixel = 0,
         ScrollBarThickness = 0, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X, ScrollingDirection = Enum.ScrollingDirection.X, Parent = pSearch,
     })
     new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Center, Parent = chipRow })
-    local function chip(iconName, text, cb)
-        local ok, v = pcall(function() return TextService:GetTextSize(text, 11, F.GothamMedium, Vector2.new(300, 20)).X end)
-        local tw = math.ceil(ok and v or #text * 6.5)
+    local function chip(iconName, key, cb)
+        local function measure(str)
+            local ok, v = pcall(function() return TextService:GetTextSize(str, 11, F.GothamMedium, Vector2.new(300, 20)).X end)
+            return math.ceil(ok and v or #str * 6.5)
+        end
         local b = new("TextButton", {
-            Size = UDim2.fromOffset(tw + 12 + 13 + 6 + 12, 28), BackgroundColor3 = C.el, Text = "", AutoButtonColor = false, Parent = chipRow,
+            Size = UDim2.fromOffset(measure(T(key)) + 43, 28), BackgroundColor3 = C.el, Text = "", AutoButtonColor = false, Parent = chipRow,
         })
         round(b, 14); stroke(b)
         local _, setIc = Icon(b, iconName, 13, C.sub, { Position = UDim2.fromOffset(12, 8) })
-        local tx = label(b, text, { Position = UDim2.fromOffset(31, 0), Size = UDim2.new(1, -36, 1, 0), TextColor3 = C.sub, Font = F.GothamMedium, TextSize = 11 })
+        local tx = label(b, T(key), { Position = UDim2.fromOffset(31, 0), Size = UDim2.new(1, -36, 1, 0), TextColor3 = C.sub, Font = F.GothamMedium, TextSize = 11 })
+        reg(function()
+            local str = T(key)
+            tx.Text = str
+            b.Size = UDim2.fromOffset(measure(str) + 43, 28)
+        end, b)
         local function set(a)
             tween(b, 0.18, { BackgroundColor3 = a and Config.Accent or C.el })
             tween(tx, 0.18, { TextColor3 = a and C.dark or C.sub })
@@ -1294,12 +1451,15 @@ do
     end
 
     local sStatus = label(pSearch, "", { Position = UDim2.fromOffset(2, 82), Size = UDim2.new(1, -8, 0, 14), TextSize = 10, TextColor3 = C.sub })
+    local statusFn = function() return "" end
+    local function setStatus(fn) statusFn = fn; sStatus.Text = fn() end
+    reg(function() sStatus.Text = statusFn() end, sStatus)
     local resList = new("ScrollingFrame", {
         Position = UDim2.fromOffset(0, 100), Size = UDim2.new(1, 0, 1, -100), BackgroundTransparency = 1, BorderSizePixel = 0,
         ScrollBarThickness = 3, ScrollBarImageColor3 = C.btnH, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, Parent = pSearch,
     })
     new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, Parent = resList })
-    local more = button(resList, "Tải thêm script", { Size = UDim2.new(1, -8, 0, 36), LayoutOrder = 1000000, Visible = false })
+    local more = button(resList, "~se.more", { Size = UDim2.new(1, -8, 0, 36), LayoutOrder = 1000000, Visible = false })
 
     local state = { q = "", page = 1, loading = false, order = 0, src = "latest", fFree = false, fVer = false }
     local function applyFilter()
@@ -1328,8 +1488,9 @@ do
         round(ic, 12)
         gradient(ic, Color3.fromRGB(72, 72, 86), Color3.fromRGB(28, 28, 34), 135)
         label(ic, string.upper(gname:sub(1, 1)), { Size = UDim2.new(1, 0, 1, 0), TextXAlignment = XA.Center, Font = F.GothamBlack, TextSize = 22 })
-        label(f, tostring(s.title or "Không tên"), { Position = UDim2.fromOffset(70, 9), Size = UDim2.new(1, -198, 0, 18), Font = F.GothamBold, TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd })
-        label(f, gname .. "  •  " .. fmtViews(s.views) .. " lượt xem", { Position = UDim2.fromOffset(70, 28), Size = UDim2.new(1, -198, 0, 14), TextSize = 11, TextColor3 = C.sub, TextTruncate = Enum.TextTruncate.AtEnd })
+        label(f, tostring(s.title or T("se.untitled")), { Position = UDim2.fromOffset(70, 9), Size = UDim2.new(1, -198, 0, 18), Font = F.GothamBold, TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd })
+        local vl = label(f, gname .. "  •  " .. T("se.views", fmtViews(s.views)), { Position = UDim2.fromOffset(70, 28), Size = UDim2.new(1, -198, 0, 14), TextSize = 11, TextColor3 = C.sub, TextTruncate = Enum.TextTruncate.AtEnd })
+        reg(function() vl.Text = gname .. "  •  " .. T("se.views", fmtViews(s.views)) end, vl)
         local tags = (free and ('<font color="' .. Ed.hexc(C.green) .. '">FREE</font>') or ('<font color="' .. Ed.hexc(C.red) .. '">PAID</font>'))
         if s.verified then tags = tags .. '   <font color="#8CC8FF">VERIFIED</font>' end
         if s.key then tags = tags .. '   <font color="#FFC878">KEY</font>' end
@@ -1338,13 +1499,13 @@ do
         local title = tostring(s.title or "Script")
         ibtn(f, "play", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -92, 0.5, 0), IconSize = 15 }, function()
             local ok, err = run(src)
-            if ok then toast("Đã chạy: " .. title, "ok") else toast(err, "err") end
+            if ok then toast(T("se.running", title), "ok") else toast(err, "err") end
         end, true)
         ibtn(f, "edit", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -52, 0.5, 0), IconSize = 15 }, function()
-            Ed.newTab(title, src); showTab("Editor"); toast("Đã mở trong mục script mới", "ok")
+            Ed.newTab(title, src); showTab("Editor"); toast(T("se.opened"), "ok")
         end)
         ibtn(f, "copy", "", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), IconSize = 15 }, function()
-            if copy(src) then toast("Đã copy script", "ok") else toast("Không hỗ trợ clipboard", "err") end
+            if copy(src) then toast(T("se.copied"), "ok") else toast(T("ed.noclip"), "err") end
         end)
         f.Visible = (not state.fFree or free) and (not state.fVer or (s.verified and true or false))
     end
@@ -1357,7 +1518,7 @@ do
             for _, c in ipairs(resList:GetChildren()) do if c:IsA("Frame") then c:Destroy() end end
         end
         more.Visible = false
-        sStatus.Text = "Đang tải từ ScriptBlox..."
+        setStatus(function() return T("se.loading") end)
         task.spawn(function()
             local url
             if state.q ~= "" then
@@ -1371,11 +1532,14 @@ do
             local arr = ok and res and res.result and (res.result.scripts or res.result)
             if type(arr) == "table" and (res.result.scripts or #arr > 0) then
                 for _, s in ipairs(arr) do addCard(s) end
-                local head = (state.q ~= "" and ('Kết quả "' .. state.q .. '"')) or (state.src == "trending" and "Trending") or "Mới nhất"
-                sStatus.Text = head .. "  •  trang " .. state.page .. "  •  " .. #arr .. " script"
+                local q, srcName, pageNo, cnt = state.q, state.src, state.page, #arr
+                setStatus(function()
+                    local head = (q ~= "" and T("se.results", q)) or (srcName == "trending" and T("se.head.trending")) or T("se.head.latest")
+                    return T("se.info", head, pageNo, cnt)
+                end)
                 more.Visible = (state.q ~= "" or state.src == "latest") and #arr >= 20
             else
-                sStatus.Text = "Không tải được dữ liệu từ API"
+                setStatus(function() return T("se.fail") end)
             end
             state.loading = false
         end)
@@ -1386,18 +1550,18 @@ do
     local function doSearch() state.q = sBox.Text; loadScripts(true) end
     sBtn.Activated:Connect(doSearch)
     sBox.FocusLost:Connect(function(enter) if enter then doSearch() end end)
-    setLatest = chip("zap", "Mới nhất", function()
+    setLatest = chip("zap", "chip.latest", function()
         state.src = "latest"; state.q = ""; sBox.Text = ""
         setLatest(true); setTrend(false); loadScripts(true)
     end)
-    setTrend = chip("flame", "Trending", function()
+    setTrend = chip("flame", "chip.trending", function()
         state.src = "trending"; state.q = ""; sBox.Text = ""
         setLatest(false); setTrend(true); loadScripts(true)
     end)
-    setFree = chip("check", "Free", function()
+    setFree = chip("check", "chip.free", function()
         state.fFree = not state.fFree; setFree(state.fFree); applyFilter()
     end)
-    setVer = chip("shield", "Verified", function()
+    setVer = chip("shield", "chip.verified", function()
         state.fVer = not state.fVer; setVer(state.fVer); applyFilter()
     end)
     setLatest(true)
@@ -1410,7 +1574,7 @@ end
 -- ======================================================================
 -- SETTING
 -- ======================================================================
-step(0.88, "Áp dụng cài đặt")
+step(0.88, "ld.settings")
 do
     local setScroll = new("ScrollingFrame", {
         Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3,
@@ -1492,10 +1656,47 @@ do
         sidebar.BackgroundTransparency = Config.Transparency
     end
 
-    section("GIAO DIỆN", "sparkle")
+    section("~sec.general", "globe")
+    do
+        local r = rowFrame(56)
+        label(r, "~set.language", { Position = UDim2.fromOffset(14, 8), Size = UDim2.new(1, -230, 0, 18), Font = F.GothamMedium })
+        label(r, "~set.languagedesc", { Position = UDim2.fromOffset(14, 27), Size = UDim2.new(1, -230, 0, 14), TextSize = 10, TextColor3 = C.sub })
+        local seg = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(200, 34), BackgroundColor3 = C.bg, Parent = r })
+        round(seg, 10); stroke(seg)
+        local ind = new("Frame", { Position = UDim2.new(0, 3, 0, 3), Size = UDim2.new(0.5, -4, 1, -6), BackgroundColor3 = Config.Accent, Parent = seg })
+        round(ind, 8)
+        bindAccent(function(c) ind.BackgroundColor3 = c end)
+        local opts = { { "en", "English" }, { "vi", "Tiếng Việt" } }
+        local btns = {}
+        local function paint(anim)
+            for i, o in ipairs(opts) do
+                local on = (Config.Language == o[1])
+                tween(btns[i], anim and 0.2 or 0, { TextColor3 = on and C.dark or C.sub })
+                if on then
+                    tween(ind, anim and 0.28 or 0, { Position = UDim2.new((i - 1) * 0.5, i == 1 and 3 or 1, 0, 3) }, Enum.EasingStyle.Quint)
+                end
+            end
+        end
+        for i, o in ipairs(opts) do
+            local bt = new("TextButton", {
+                Position = UDim2.new((i - 1) * 0.5, 0, 0, 0), Size = UDim2.new(0.5, 0, 1, 0), BackgroundTransparency = 1,
+                Text = o[2], Font = F.GothamBold, TextSize = 12, TextColor3 = C.sub, ZIndex = 2, AutoButtonColor = false, Parent = seg,
+            })
+            btns[i] = bt
+            bt.Activated:Connect(function()
+                if Config.Language == o[1] then return end
+                setLanguage(o[1])
+                paint(true)
+                toast(T("lang.changed"), "ok")
+            end)
+        end
+        paint(false)
+    end
+
+    section("~sec.appearance", "sparkle")
     do
         local r = rowFrame(52)
-        label(r, "Màu ánh sáng viền", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(0.4, 0, 1, 0), Font = F.GothamMedium })
+        label(r, "~set.glowcolor", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(0.4, 0, 1, 0), Font = F.GothamMedium })
         local cols = {
             Color3.fromRGB(255, 255, 255), Color3.fromRGB(120, 200, 255), Color3.fromRGB(190, 140, 255),
             Color3.fromRGB(255, 120, 150), Color3.fromRGB(120, 255, 170), Color3.fromRGB(255, 200, 100),
@@ -1509,7 +1710,7 @@ do
             round(s, 12)
             local st = stroke(s, WHITE, 2, 0.75)
             sw[#sw + 1] = { st = st, col = col }
-            s.Activated:Connect(function() setAccent(col); toast("Đã đổi màu ánh sáng", "ok") end)
+            s.Activated:Connect(function() setAccent(col); toast(T("set.glowchanged"), "ok") end)
             s.MouseEnter:Connect(function() tween(s, 0.12, { Size = UDim2.fromOffset(27, 27) }) end)
             s.MouseLeave:Connect(function() tween(s, 0.12, { Size = UDim2.fromOffset(24, 24) }) end)
         end
@@ -1517,22 +1718,22 @@ do
             for _, e in ipairs(sw) do e.st.Transparency = (e.col == c) and 0 or 0.75 end
         end)
     end
-    sliderRow("Tốc độ ánh sáng chạy", 1, 10, Config.GlowSpeed, "%.1f", function(v) Config.GlowSpeed = v end)
-    sliderRow("Độ trong suốt UI", 0, 0.6, Config.Transparency, "%.2f", function(v) Config.Transparency = v; applyTransparency() end)
-    sliderRow("Kích thước UI", 0.7, 1.2, Config.UIScale, "%.2fx", function(v) Config.UIScale = v; rootScale.Scale = v end)
+    sliderRow("~set.glowspeed", 1, 10, Config.GlowSpeed, "%.1f", function(v) Config.GlowSpeed = v end)
+    sliderRow("~set.opacity", 0, 0.6, Config.Transparency, "%.2f", function(v) Config.Transparency = v; applyTransparency() end)
+    sliderRow("~set.scale", 0.7, 1.2, Config.UIScale, "%.2fx", function(v) Config.UIScale = v; rootScale.Scale = v end)
 
-    section("EDITOR", "type")
-    sliderRow("Cỡ chữ Editor", 10, 20, Config.FontSize, "%.0f", function(v) Config.FontSize = math.floor(v + 0.5); Ed.applyFont() end)
-    toggleRow("Tô màu cú pháp", "Highlight Lua (tắt nếu bị lag)", Config.Highlight, function(v) Config.Highlight = v; Ed.refresh(); saveSettings() end)
-    toggleRow("Hiện số dòng", "Cột số dòng bên trái", Config.LineNumbers, function(v) Config.LineNumbers = v; Ed.applyLineNumbers(); saveSettings() end)
-    toggleRow("Tự động lưu script", "Lưu các mục script vào file", Config.AutoSave, function(v)
+    section("~sec.editor", "type")
+    sliderRow("~set.fontsize", 10, 20, Config.FontSize, "%.0f", function(v) Config.FontSize = math.floor(v + 0.5); Ed.applyFont() end)
+    toggleRow("~set.highlight", "~set.highlightdesc", Config.Highlight, function(v) Config.Highlight = v; Ed.refresh(); saveSettings() end)
+    toggleRow("~set.linenums", "~set.linenumsdesc", Config.LineNumbers, function(v) Config.LineNumbers = v; Ed.applyLineNumbers(); saveSettings() end)
+    toggleRow("~set.autosave", "~set.autosavedesc", Config.AutoSave, function(v)
         Config.AutoSave = v; saveSettings(); if v then saveScripts() end; Ed.refresh()
     end)
 
-    section("ĐIỀU KHIỂN", "keyboard")
+    section("~sec.controls", "keyboard")
     do
         local r = rowFrame(52)
-        label(r, "Phím bật/tắt UI", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(0.5, 0, 1, 0), Font = F.GothamMedium })
+        label(r, "~set.togglekey", { Position = UDim2.fromOffset(14, 0), Size = UDim2.new(0.5, 0, 1, 0), Font = F.GothamMedium })
         local kb = new("TextBox", {
             AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), Size = UDim2.fromOffset(110, 32),
             BackgroundColor3 = C.bg, Text = Config.ToggleKey.Name, TextColor3 = C.text, Font = F.GothamMedium, TextSize = 12,
@@ -1541,30 +1742,32 @@ do
         round(kb, 9); stroke(kb)
         kb.FocusLost:Connect(function()
             local ok, k = pcall(function() return Enum.KeyCode[kb.Text] end)
-            if ok and k then Config.ToggleKey = k; saveSettings(); toast("Phím mới: " .. k.Name, "ok")
-            else kb.Text = Config.ToggleKey.Name; toast("Tên phím không hợp lệ", "err") end
+            if ok and k then Config.ToggleKey = k; saveSettings(); toast(T("set.newkey", k.Name), "ok")
+            else kb.Text = Config.ToggleKey.Name; toast(T("set.badkey"), "err") end
         end)
     end
 
-    section("HỆ THỐNG", "terminal")
+    section("~sec.system", "terminal")
     do
         local r = new("Frame", { Size = UDim2.new(1, -8, 0, 36), BackgroundTransparency = 1, LayoutOrder = nextOrder(), Parent = setScroll })
         new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), Parent = r })
         local bs = UDim2.new(1 / 3, -6, 1, 0)
-        ibtn(r, "refresh", "Rejoin", { Size = bs }, function()
+        ibtn(r, "refresh", "~btn.rejoin", { Size = bs }, function()
             pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LP) end)
         end)
-        ibtn(r, "copy", "JobId", { Size = bs }, function()
-            if copy(game.JobId) then toast("Đã copy JobId", "ok") else toast("Không hỗ trợ clipboard", "err") end
+        ibtn(r, "copy", "~btn.jobid", { Size = bs }, function()
+            if copy(game.JobId) then toast(T("set.jobidcopied"), "ok") else toast(T("ed.noclip"), "err") end
         end)
-        ibtn(r, "power", "Hủy UI", { Size = bs, TextColor3 = C.red }, function()
-            dialog({ title = "Hủy UI", msg = "Đóng hoàn toàn " .. Config.Name .. "?", okText = "Hủy UI", onOk = function() gui:Destroy() end })
+        ibtn(r, "power", "~btn.unload", { Size = bs, TextColor3 = C.red }, function()
+            dialog({ title = T("dlg.unload"), msg = T("dlg.unloadmsg", Config.Name), okText = T("btn.unload"), onOk = function() gui:Destroy() end })
         end)
     end
-    label(setScroll, Config.Name .. " " .. Config.Version .. "  •  Dữ liệu: " .. (canFS and FOLDER or "không lưu file"), {
+    local footer = label(setScroll, "", {
         Size = UDim2.new(1, -8, 0, 20), TextSize = 10, TextColor3 = C.sub, TextXAlignment = XA.Center, LayoutOrder = nextOrder(),
     })
 
+    reg(function() footer.Text = T("set.footer", Config.Name, Config.Version, canFS and FOLDER or T("set.nofs")) end, footer)
+    reg(function() if Ed.refresh then Ed.refresh() end end)
     Ed.applyTransparency = applyTransparency
 end
 
@@ -1623,7 +1826,7 @@ end
 draggable(toggle, toggle, function() setOpen(not opened) end)
 btnMin.Activated:Connect(function() setOpen(false) end)
 btnClose.Activated:Connect(function()
-    dialog({ title = "Đóng " .. Config.Name, msg = "Đóng UI hoàn toàn? (script đã được tự động lưu)", okText = "Đóng", onOk = function()
+    dialog({ title = T("dlg.close", Config.Name), msg = T("dlg.closemsg"), okText = T("btn.close"), onOk = function()
         if Config.AutoSave then writeJson("scripts.json", Tabs) end
         gui:Destroy()
     end })
@@ -1637,11 +1840,11 @@ end)
 -- ======================================================================
 Ed.applyFont(); Ed.applyLineNumbers(); Ed.applyTransparency()
 Ed.init()
-step(0.97, "Hoàn tất")
+step(0.97, "ld.done")
 finishLoader()
 
 toggle.Visible = true
 tween(tglScale, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
 showTab("Home")
 setOpen(true)
-toast("Chào " .. LP.DisplayName .. "!", "ok")
+toast(T("welcome", LP.DisplayName), "ok")
